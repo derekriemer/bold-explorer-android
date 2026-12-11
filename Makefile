@@ -67,6 +67,12 @@ install:
 install-foss:
 	$(GW) :app:installFossDebug
 
+# Back up the phone's database, then build and install the alpha channel (ALPHA_APP, default foss).
+# See docs/alpha-runner.md for the settings and exit codes.
+.PHONY: alpha-install
+alpha-install:
+	tools/alpha-install.sh
+
 .PHONY: check-foss
 check-foss:
 	$(GW) :app:compileFossDebugKotlin
@@ -151,4 +157,5 @@ help:
 	@echo "make logcat            — tail app + crash logs"
 	@echo "make db-backup [APP=google|foss] — pull the device database (read-only copy, incl. -wal)"
 	@echo "make db-restore FROM=<dir> [APP=google|foss] — push a backup back onto the device"
+	@echo "make alpha-install — back up the phone database, then build and install the alpha channel"
 	@echo "make xcframework       — build BoldExplorerShared.xcframework (macOS + Xcode only)"
