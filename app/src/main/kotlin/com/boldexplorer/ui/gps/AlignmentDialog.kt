@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.boldexplorer.shared.navigation.AlignmentDismissal
 import com.boldexplorer.shared.navigation.BearingComputer
 import kotlinx.coroutines.delay
 
@@ -38,7 +39,8 @@ import kotlinx.coroutines.delay
  * not TalkBack accessibility focus, so a focus-gated loop never fires for the screen-reader users this
  * screen is built for. An explicit opt-in toggle is the reliable equivalent.)
  *
- * Dismissing the modal does not stop alignment — only the explicit "Stop alignment" action does.
+ * Back, the back gesture and an outside tap stop alignment (see [AlignmentDismissal]); only the
+ * explicit "Keep running" button leaves it active.
  */
 @Composable
 fun AlignmentDialog(
@@ -50,6 +52,11 @@ fun AlignmentDialog(
     var bearingInput by remember { mutableStateOf("") }
     var bearingInputError by remember { mutableStateOf(false) }
     var autoRead by remember { mutableStateOf(false) }
+
+    fun dismiss(how: AlignmentDismissal) {
+        if (how.stopsAlignment) onAction(GpsAction.StopAlignment)
+        onDismiss()
+    }
 
     val headingCardinal = state.headingDeg?.let { BearingComputer.toCardinal(it) } ?: "—"
     val headingDegText = state.headingDeg?.let { "${"%.0f".format(it)}°" } ?: "—"
@@ -110,14 +117,13 @@ fun AlignmentDialog(
                 null
             },
             CustomAccessibilityAction("Stop alignment") {
-                onAction(GpsAction.StopAlignment)
-                onDismiss()
+                dismiss(AlignmentDismissal.STOP)
                 true
             },
         )
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismiss(AlignmentDismissal.BACK) },
         title = { Text("Alignment") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,20 +200,10 @@ fun AlignmentDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    onAction(GpsAction.StopAlignment)
-                    onDismiss()
-                },
-            ) { Text("Stop alignment") }
+            TextButton(onClick = { dismiss(AlignmentDismissal.STOP) }) { Text("Stop alignment") }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                // a11y: dismissing this dialog does NOT stop alignment (only the "Stop alignment"
-                // action does) — visible "Close" alone would wrongly suggest it does.
-                modifier = Modifier.semantics { contentDescription = "Close, keep alignment running" },
-            ) { Text("Close") }
+            TextButton(onClick = { dismiss(AlignmentDismissal.KEEP_RUNNING) }) { Text("Keep running") }
         },
     )
 

@@ -770,9 +770,6 @@ class GpsViewModel
         private val _navigationActive = MutableStateFlow(false)
         val navigationActive: StateFlow<Boolean> = _navigationActive.asStateFlow()
 
-        // True when audio was started solely to serve alignment (so we can stop it on stopAlignment).
-        private val _audioStartedForAlignment = MutableStateFlow(false)
-
         // True while an active follow's match is not Matched (#113: gates "Align to trail" so it
         // only offers the rejoin stopgap when actually lost, not whenever merely near a trail).
         private val _trailLost = MutableStateFlow(false)
@@ -1410,7 +1407,6 @@ class GpsViewModel
             if (_navigationActive.value) return
             _navigationActive.value = true
             backgroundSession.startBeaconNavigation(beaconAudioInputs())
-            _audioStartedForAlignment.value = false
             startLocationService()
         }
 
@@ -1423,22 +1419,18 @@ class GpsViewModel
 
         // ── Alignment ─────────────────────────────────────────────────────────────────
 
+        // The session tracks alignment's claim on beacon playback separately from navigation's, and
+        // releases playback only when neither holds it. Gating either call on navigation being
+        // inactive left a stale claim behind: alignment started first, navigation started, alignment
+        // stopped while navigation ran, then navigation stopped — and playback never released.
         fun startAlignment() {
             alignmentController.start()
-            if (!_navigationActive.value) {
-                backgroundSession.startAlignment(beaconAudioInputs())
-                _audioStartedForAlignment.value = true
-            } else {
-                _audioStartedForAlignment.value = false
-            }
+            backgroundSession.startAlignment(beaconAudioInputs())
         }
 
         fun stopAlignment() {
             alignmentController.stop()
-            if (!_navigationActive.value) {
-                backgroundSession.stopAlignment()
-            }
-            _audioStartedForAlignment.value = false
+            backgroundSession.stopAlignment()
         }
 
         fun resetAlignmentToCurrent() = alignmentController.resetToCurrentHeading()

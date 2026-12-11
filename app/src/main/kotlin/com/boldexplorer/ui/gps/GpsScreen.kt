@@ -155,7 +155,8 @@ fun GpsScreen(
     onAction: (GpsAction) -> Unit,
     onCreateCollection: () -> Unit,
 ) {
-    var showAlignmentDialog by remember { mutableStateOf(false) }
+    // Saved, so rotation cannot drop the dialog while alignment keeps running with no surface.
+    var showAlignmentDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.padding(paddingValues),
