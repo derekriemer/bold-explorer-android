@@ -36,6 +36,7 @@ import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.model.Trail
 import com.boldexplorer.shared.model.TrailEndRow
 import com.boldexplorer.shared.model.Waypoint
+import com.boldexplorer.shared.navigation.AlignmentController
 import com.boldexplorer.shared.navigation.AnchorOption
 import com.boldexplorer.shared.navigation.AnnotationCueProducer
 import com.boldexplorer.shared.navigation.Bend

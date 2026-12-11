@@ -1,7 +1,6 @@
-package com.boldexplorer.ui.gps
+package com.boldexplorer.shared.navigation
 
 import com.boldexplorer.shared.geo.deltaAngle
-import com.boldexplorer.shared.navigation.BearingComputer
 import com.boldexplorer.shared.output.OutputCategory
 import com.boldexplorer.shared.output.OutputEvent
 import com.boldexplorer.shared.output.OutputKind
