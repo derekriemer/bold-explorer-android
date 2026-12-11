@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boldexplorer.audio.OutputDisposition
+import com.boldexplorer.audio.LiveRegionAnnouncement
 import com.boldexplorer.shared.geo.LatLng
 import com.boldexplorer.shared.geo.haversineDistanceMeters
 import com.boldexplorer.shared.model.LocationSample
@@ -76,6 +77,7 @@ fun GpsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingCreate by viewModel.pendingCreate.collectAsStateWithLifecycle()
+    val announcement by viewModel.announcement.collectAsStateWithLifecycle()
     var showCreateCollection by remember { mutableStateOf(false) }
 
     if (showCreateCollection) {
@@ -132,6 +134,7 @@ fun GpsRoute(
     GpsScreen(
         paddingValues = paddingValues,
         state = state,
+        announcement = announcement,
         onAction = { action ->
             if (action == GpsAction.StartNavigation && !viewModel.hasForegroundLocationPermission()) {
                 permissionLauncher.launch(
@@ -152,6 +155,7 @@ fun GpsRoute(
 fun GpsScreen(
     paddingValues: PaddingValues,
     state: GpsUiState,
+    announcement: LiveRegionAnnouncement,
     onAction: (GpsAction) -> Unit,
     onCreateCollection: () -> Unit,
 ) {
@@ -284,6 +288,7 @@ fun GpsScreen(
     if (showAlignmentDialog) {
         AlignmentDialog(
             state = state,
+            announcement = announcement,
             onAction = onAction,
             onDismiss = { showAlignmentDialog = false },
         )

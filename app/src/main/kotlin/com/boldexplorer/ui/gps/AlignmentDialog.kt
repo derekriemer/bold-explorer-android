@@ -3,6 +3,7 @@ package com.boldexplorer.ui.gps
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -14,11 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.boldexplorer.audio.LiveRegionAnnouncement
 import com.boldexplorer.shared.navigation.AlignmentAnnouncements
 import com.boldexplorer.shared.navigation.AlignmentDismissal
 import com.boldexplorer.shared.navigation.BearingComputer
@@ -38,6 +43,7 @@ import com.boldexplorer.shared.navigation.NorthReference
 @Composable
 fun AlignmentDialog(
     state: GpsUiState,
+    announcement: LiveRegionAnnouncement,
     onAction: (GpsAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -113,6 +119,23 @@ fun AlignmentDialog(
         title = { Text("Alignment") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Workaround: while this modal window is up, TalkBack does not read the app-wide
+                // live region in NavGraph (it sits in the window behind the dialog). Mirror the
+                // latest announcement here so the periodic readout is still spoken. Remove once
+                // live-region output follows the topmost modal automatically.
+                Text(
+                    text = announcement.text,
+                    modifier =
+                        Modifier
+                            .size(1.dp)
+                            .alpha(0f)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                // a11y: same delivery mechanism as the app-wide live region in
+                                // NavGraph; the sequence number in the announcement makes repeats change.
+                                contentDescription = announcement.text
+                            },
+                )
                 Text(
                     "Heading: $headingCardinal ($headingDegText) · ${state.compassModeLabel}",
                     style = MaterialTheme.typography.bodyMedium,
