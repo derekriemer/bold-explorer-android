@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.boldexplorer.shared.navigation.AlignmentAnnouncements
 import com.boldexplorer.shared.navigation.AlignmentDismissal
 import com.boldexplorer.shared.navigation.BearingComputer
+import com.boldexplorer.shared.navigation.NorthReference
 
 /**
  * Modal that owns all bearing-alignment controls, replacing the inline alignment row on the GPS
@@ -51,10 +52,17 @@ fun AlignmentDialog(
 
     val headingCardinal = state.headingDeg?.let { BearingComputer.toCardinal(it) } ?: "—"
     val headingDegText = state.headingDeg?.let { "${"%.0f".format(it)}°" } ?: "—"
-    val targetBearingText = "%.0f".format(state.alignmentBearingDeg ?: 0.0)
+    val alignmentBearing = state.alignmentBearing
+    val targetBearingText =
+        "%.0f° ${alignmentBearing?.reference?.label ?: NorthReference.MAGNETIC.label}".format(alignmentBearing?.deg ?: 0.0)
     val deltaText =
         state.alignmentRelativeDeg?.let { BearingComputer.toAlignmentRelative(it) }
-            ?: "Waiting for compass…"
+            ?: if (alignmentBearing?.reference == NorthReference.TRUE) {
+                // A true-north target can't be compared with a magnetic heading; wait rather than guess.
+                "Waiting for a GPS fix to find true north"
+            } else {
+                "Waiting for compass…"
+            }
 
     val autoRead = state.alignmentAnnouncing
     val intervalSeconds = AlignmentAnnouncements.intervalSeconds
@@ -111,7 +119,7 @@ fun AlignmentDialog(
                 )
 
                 Text(
-                    "Alignment: $targetBearingText° — $deltaText",
+                    "Alignment: $targetBearingText — $deltaText",
                     style = MaterialTheme.typography.titleMedium,
                     modifier =
                         Modifier

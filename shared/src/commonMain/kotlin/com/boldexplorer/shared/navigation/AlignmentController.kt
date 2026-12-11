@@ -1,6 +1,7 @@
 package com.boldexplorer.shared.navigation
 
 import com.boldexplorer.shared.geo.deltaAngle
+import com.boldexplorer.shared.model.HeadingReading
 import com.boldexplorer.shared.output.OutputCategory
 import com.boldexplorer.shared.output.OutputEvent
 import com.boldexplorer.shared.output.OutputKind
@@ -27,15 +28,23 @@ import kotlinx.coroutines.launch
  * session with active navigation). This class owns only whether alignment is *active*, the *target
  * bearing*, and the signed *delta* to the live compass heading.
  *
- * @param headingDeg live compass heading (sensor, never GPS course — the user is physically pointing
- *   the phone at a target, not travelling toward it).
- * @param targetBearingDeg bearing to the current navigation target, consumed by [alignToTarget].
- * @param trailBearingDeg bearing to the nearest point on the nearest trail, consumed by
+ * Heading and target are only ever compared in the same north reference (#146): a stored target
+ * carries its [NorthReference], and the live heading is read in that reference. When the needed
+ * heading is unavailable (true north before a GPS fix) there is no delta rather than a wrong one.
+ *
+ * @param reading live compass reading (sensor, never GPS course — the user is physically pointing
+ *   the phone at a target, not travelling toward it), carrying both magnetic and true headings.
+ * @param selectedReference the reference the user's compass mode displays; used for bearings the
+ *   user reads off the compass or types in.
+ * @param targetBearingDeg true-north bearing to the current navigation target, consumed by
+ *   [alignToTarget].
+ * @param trailBearingDeg true-north bearing to the nearest point on the nearest trail, consumed by
  *   [alignToTrail] — a stopgap rejoin aid (#113) that needs no confident matcher candidate.
  */
 class AlignmentController(
     scope: CoroutineScope,
-    private val headingDeg: StateFlow<Double?>,
+    private val reading: StateFlow<HeadingReading?>,
+    private val selectedReference: StateFlow<NorthReference>,
     private val targetBearingDeg: StateFlow<Double?>,
     private val trailBearingDeg: StateFlow<Double?>,
     private val outputManager: OutputManager,
@@ -43,20 +52,17 @@ class AlignmentController(
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
-    private val _bearingDeg = MutableStateFlow<Double?>(null)
-    val bearingDeg: StateFlow<Double?> = _bearingDeg.asStateFlow()
+    private val _bearing = MutableStateFlow<AlignmentBearing?>(null)
+    val bearing: StateFlow<AlignmentBearing?> = _bearing.asStateFlow()
 
     /**
      * Signed delta between the live compass heading and the alignment target; null when inactive.
      * Eagerly shared so the periodic announcement can read it with no UI collecting.
      */
     val relativeDeg: StateFlow<Double?> =
-        combine(headingDeg, _bearingDeg, _active) { heading, bearing, active ->
-            if (active && heading != null && bearing != null) {
-                deltaAngle(heading, bearing)
-            } else {
-                null
-            }
+        combine(reading, _bearing, _active) { reading, bearing, active ->
+            val heading = bearing?.let { reading?.headingIn(it.reference) }
+            if (active && heading != null) deltaAngle(heading, bearing.deg) else null
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _announcing = MutableStateFlow(true)
@@ -112,7 +118,10 @@ class AlignmentController(
      * caller in GpsViewModel, which calls this right after setting the target bearing.
      */
     fun start() {
-        _bearingDeg.value = _bearingDeg.value ?: headingDeg.value ?: 0.0
+        if (_bearing.value == null) {
+            val reference = displayedReference()
+            _bearing.value = AlignmentBearing(reading.value?.headingIn(reference) ?: 0.0, reference)
+        }
         _active.value = true
     }
 
@@ -121,23 +130,42 @@ class AlignmentController(
         _announcing.value = true
     }
 
-    /** Re-seed the alignment target to the current compass heading. */
+    /**
+     * The reference the user is actually looking at: the selected compass mode, except that "true
+     * north" shows the magnetic heading until a GPS fix lets true north be computed. A bearing taken
+     * from the displayed heading must be tagged with what that heading really was.
+     */
+    private fun displayedReference(): NorthReference =
+        if (selectedReference.value == NorthReference.TRUE && reading.value?.trueNorth != null) {
+            NorthReference.TRUE
+        } else {
+            NorthReference.MAGNETIC
+        }
+
+    /** Re-seed the alignment target to the current compass heading, in the reference it is shown in. */
     fun resetToCurrentHeading() {
-        headingDeg.value?.let { setBearing(it) }
+        val reference = displayedReference()
+        reading.value?.headingIn(reference)?.let { setBearing(it, reference) }
     }
 
-    fun setBearing(deg: Double) {
-        _bearingDeg.value = ((deg % 360) + 360) % 360
+    /** A bearing the user typed or read off the displayed compass: in the displayed reference. */
+    fun setBearing(deg: Double) = setBearing(deg, displayedReference())
+
+    private fun setBearing(
+        deg: Double,
+        reference: NorthReference,
+    ) {
+        _bearing.value = AlignmentBearing(((deg % 360) + 360) % 360, reference)
     }
 
-    /** Point alignment at the current navigation target's bearing. */
+    /** Point alignment at the current navigation target's bearing (computed from coordinates: true). */
     fun alignToTarget() {
-        targetBearingDeg.value?.let { setBearing(it) }
+        targetBearingDeg.value?.let { setBearing(it, NorthReference.TRUE) }
     }
 
     /** Point alignment at the nearest point on the nearest trail — the #113 rejoin stopgap. */
     fun alignToTrail() {
-        trailBearingDeg.value?.let { setBearing(it) }
+        trailBearingDeg.value?.let { setBearing(it, NorthReference.TRUE) }
     }
 
     /** Speak the current alignment delta on demand (e.g. the modal's "Read alignment now" action). */

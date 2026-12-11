@@ -17,7 +17,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AlignmentAnnouncementTest {
-    private val heading = MutableStateFlow<Double?>(90.0)
+    private val reading = MutableStateFlow(noDeclination(90.0))
+    private val reference = MutableStateFlow(NorthReference.MAGNETIC)
     private val targetBearing = MutableStateFlow<Double?>(null)
     private val trailBearing = MutableStateFlow<Double?>(null)
     private val outputManager = OutputManager()
@@ -26,7 +27,7 @@ class AlignmentAnnouncementTest {
 
     private fun TestScope.controller(): AlignmentController {
         outputManager.startConsuming(backgroundScope) { events += it }
-        return AlignmentController(backgroundScope, heading, targetBearing, trailBearing, outputManager)
+        return AlignmentController(backgroundScope, reading, reference, targetBearing, trailBearing, outputManager)
     }
 
     private fun TestScope.settle() = runCurrent()
@@ -55,9 +56,9 @@ class AlignmentAnnouncementTest {
             c.start()
             c.setBearing(120.0)
             settle()
-            heading.value = 100.0
+            reading.value = noDeclination(100.0)
             elapse(interval)
-            heading.value = 118.0
+            reading.value = noDeclination(118.0)
             elapse(interval)
             assertEquals(listOf("30 degrees right", "20 degrees right", "aligned"), speeches)
         }
@@ -76,14 +77,14 @@ class AlignmentAnnouncementTest {
     @Test
     fun staysSilent_untilThereIsAHeading() =
         runTest {
-            heading.value = null
+            reading.value = noDeclination(null)
             val c = controller()
             c.start()
             c.setBearing(120.0)
             settle()
             elapse(interval * 2)
             assertTrue(events.isEmpty())
-            heading.value = 90.0
+            reading.value = noDeclination(90.0)
             elapse(interval)
             assertEquals(listOf("30 degrees right"), speeches)
         }
@@ -105,7 +106,7 @@ class AlignmentAnnouncementTest {
             c.setBearing(120.0)
             settle()
             c.stop()
-            heading.value = 10.0
+            reading.value = noDeclination(10.0)
             elapse(interval * 3)
             assertEquals(1, events.size)
         }
@@ -118,7 +119,7 @@ class AlignmentAnnouncementTest {
             c.setBearing(120.0)
             settle()
             // Dismissing with KEEP_RUNNING touches nothing in the controller; the timer is its own.
-            heading.value = 100.0
+            reading.value = noDeclination(100.0)
             elapse(interval)
             assertEquals(2, events.size)
         }
@@ -131,7 +132,7 @@ class AlignmentAnnouncementTest {
             c.setBearing(120.0)
             settle()
             repeat(3) { c.start() }
-            heading.value = 100.0
+            reading.value = noDeclination(100.0)
             elapse(interval)
             assertEquals(2, events.size)
         }
@@ -150,11 +151,11 @@ class AlignmentAnnouncementTest {
             c.start()
             c.setBearing(120.0)
             events.clear()
-            heading.value = 100.0
+            reading.value = noDeclination(100.0)
             settle()
-            heading.value = 95.0
+            reading.value = noDeclination(95.0)
             elapse(interval)
-            heading.value = 90.0
+            reading.value = noDeclination(90.0)
             elapse(interval)
             // One timer: the immediate reading, then exactly one more per interval. A leftover timer
             // from an earlier cycle would add readings between these.

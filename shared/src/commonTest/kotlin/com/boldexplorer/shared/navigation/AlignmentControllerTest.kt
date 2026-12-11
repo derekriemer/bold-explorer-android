@@ -12,11 +12,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AlignmentControllerTest {
-    private val heading = MutableStateFlow<Double?>(90.0)
+    private val reading = MutableStateFlow(noDeclination(90.0))
+    private val reference = MutableStateFlow(NorthReference.MAGNETIC)
     private val targetBearing = MutableStateFlow<Double?>(null)
     private val trailBearing = MutableStateFlow<Double?>(null)
 
-    private fun controller(scope: CoroutineScope) = AlignmentController(scope, heading, targetBearing, trailBearing, OutputManager())
+    private fun controller(scope: CoroutineScope) = AlignmentController(scope, reading, reference, targetBearing, trailBearing, OutputManager())
 
     /** What the dialog does with a dismissal; the policy itself lives in [AlignmentDismissal]. */
     private fun AlignmentController.dismiss(how: AlignmentDismissal) {
@@ -57,7 +58,7 @@ class AlignmentControllerTest {
             c.dismiss(AlignmentDismissal.KEEP_RUNNING)
             // The screen only calls start() when alignment is not already active.
             assertTrue(c.active.value)
-            assertEquals(200.0, c.bearingDeg.value)
+            assertEquals(200.0, c.bearing.value?.deg)
         }
 
     @Test

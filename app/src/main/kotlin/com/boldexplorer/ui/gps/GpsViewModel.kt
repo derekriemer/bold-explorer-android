@@ -32,10 +32,12 @@ import com.boldexplorer.shared.geo.segmentFraction
 import com.boldexplorer.shared.location.LocationProvider
 import com.boldexplorer.shared.location.isLocationStale
 import com.boldexplorer.shared.model.Collection
+import com.boldexplorer.shared.model.HeadingReading
 import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.model.Trail
 import com.boldexplorer.shared.model.TrailEndRow
 import com.boldexplorer.shared.model.Waypoint
+import com.boldexplorer.shared.navigation.AlignmentBearing
 import com.boldexplorer.shared.navigation.AlignmentController
 import com.boldexplorer.shared.navigation.AnchorOption
 import com.boldexplorer.shared.navigation.AnnotationCueProducer
@@ -48,10 +50,12 @@ import com.boldexplorer.shared.navigation.CollectionExplorerState
 import com.boldexplorer.shared.navigation.CollectionPoint
 import com.boldexplorer.shared.navigation.CompletionEvidence
 import com.boldexplorer.shared.navigation.NavMode
+import com.boldexplorer.shared.navigation.NorthReference
 import com.boldexplorer.shared.navigation.NavModeResolver
 import com.boldexplorer.shared.navigation.NavigationPolicy
 import com.boldexplorer.shared.navigation.NavigationTargetResolver
 import com.boldexplorer.shared.navigation.RouteAnnotation
+import com.boldexplorer.shared.navigation.northReference
 import com.boldexplorer.shared.navigation.nextAnnotationAhead
 import com.boldexplorer.shared.navigation.ExternalTargetRequest
 import com.boldexplorer.shared.navigation.FollowArming
@@ -112,6 +116,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -175,7 +180,7 @@ data class GpsUiState(
     val trailNextWaypoint: NextWaypointInfo? = null,
     val locationStale: Boolean = false,
     val alignmentActive: Boolean = false,
-    val alignmentBearingDeg: Double? = null,
+    val alignmentBearing: AlignmentBearing? = null,
     val alignmentRelativeDeg: Double? = null,
     val alignmentAnnouncing: Boolean = true,
     // Most recent output, whether or not it was actually spoken (#18) — surfaced as plain
@@ -369,12 +374,6 @@ private data class TrailRowGroup(
     val nextWaypoint: NextWaypointInfo?,
 )
 
-private data class AudioAlignmentGroup(
-    val headingDeg: Double?,
-    val alignmentBearingDeg: Double?,
-    val alignmentActive: Boolean,
-)
-
 private data class AudioNavigationGroup(
     val waypointRelativeDeg: Double?,
     val trailRelativeDeg: Double?,
@@ -382,7 +381,7 @@ private data class AudioNavigationGroup(
 )
 
 private data class InteractionGroup(
-    val alignmentBearingDeg: Double?,
+    val alignmentBearing: AlignmentBearing?,
     val alignmentRelativeDeg: Double?,
     val alignmentAnnouncing: Boolean,
     val navigationActive: Boolean,
@@ -504,6 +503,16 @@ class GpsViewModel
                     }
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), "Magnetic")
+
+        // Both headings, unselected — alignment compares in whichever reference its target uses.
+        private val compassReading: StateFlow<HeadingReading?> =
+            compassProvider.headingFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+        private val compassReference: StateFlow<NorthReference> =
+            settings
+                .map { it.compassMode.northReference() }
+                .distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, NorthReference.MAGNETIC)
 
         // Shared trusted-course state drives both trail guidance and direct-to-waypoint beacons.
         // It accepts confidence-gated slow-walker samples, then expires shortly after movement stops.
@@ -720,25 +729,14 @@ class GpsViewModel
         private val alignmentController =
             AlignmentController(
                 scope = viewModelScope,
-                headingDeg = headingDeg,
+                reading = compassReading,
+                selectedReference = compassReference,
                 targetBearingDeg = bearingDeg,
                 trailBearingDeg = trailBearingDeg,
                 outputManager = outputManager,
             )
         val alignmentActive: StateFlow<Boolean> = alignmentController.active
-        val alignmentBearingDeg: StateFlow<Double?> = alignmentController.bearingDeg
-
-        // When alignment is active, audio uses compass heading vs the stored alignment bearing.
-        // Waypoint targeting uses GPS course (navHeadingDeg); alignment uses compass (headingDeg)
-        // because the user is physically pointing the phone at a target, not moving toward it.
-        private val audioAlignmentGroup =
-            combine(
-                headingDeg,
-                alignmentController.bearingDeg,
-                alignmentController.active,
-            ) { heading, alignBearing, alignActive ->
-                AudioAlignmentGroup(heading, alignBearing, alignActive)
-            }
+        val alignmentBearing: StateFlow<AlignmentBearing?> = alignmentController.bearing
 
         private val audioNavigationGroup =
             combine(
@@ -748,13 +746,19 @@ class GpsViewModel
                 AudioNavigationGroup(wpRelative, trailRelative, followState)
             }
 
+        // While alignment is active the beacon follows the alignment delta alone — even when that is
+        // momentarily null (e.g. true north not yet known) — so it never silently falls back to
+        // steering toward a navigation target. Waypoint targeting uses GPS course (navHeadingDeg);
+        // alignment uses the compass because the user is pointing the phone at a target, not moving
+        // toward it, and the controller compares heading and target in the same north reference.
         val audioRelativeDeg: StateFlow<Double?> =
             combine(
-                audioAlignmentGroup,
+                alignmentController.active,
+                alignmentController.relativeDeg,
                 audioNavigationGroup,
-            ) { alignment, navigation ->
-                if (alignment.alignmentActive && alignment.headingDeg != null && alignment.alignmentBearingDeg != null) {
-                    deltaAngle(alignment.headingDeg, alignment.alignmentBearingDeg)
+            ) { alignmentActive, alignmentRelative, navigation ->
+                if (alignmentActive) {
+                    alignmentRelative
                 } else if (navigation.followState is TrailFollowerState.Active) {
                     navigation.trailRelativeDeg
                 } else {
@@ -862,7 +866,7 @@ class GpsViewModel
         private val interactionGroup =
             combine(
                 combine(
-                    combine(alignmentBearingDeg, alignmentRelativeDeg, alignmentController.announcing) { ab, ar, an ->
+                    combine(alignmentBearing, alignmentRelativeDeg, alignmentController.announcing) { ab, ar, an ->
                         Triple(ab, ar, an)
                     },
                     navigationActive,
@@ -910,7 +914,7 @@ class GpsViewModel
                     trailNextWaypoint = bear.trailNextWaypoint,
                     locationStale = bear.locationStale,
                     alignmentActive = bear.alignmentActive,
-                    alignmentBearingDeg = inter.alignmentBearingDeg,
+                    alignmentBearing = inter.alignmentBearing,
                     alignmentRelativeDeg = inter.alignmentRelativeDeg,
                     alignmentAnnouncing = inter.alignmentAnnouncing,
                     lastOutput = inter.lastOutput,
