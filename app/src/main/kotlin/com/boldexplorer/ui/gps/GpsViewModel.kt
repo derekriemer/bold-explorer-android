@@ -177,6 +177,7 @@ data class GpsUiState(
     val alignmentActive: Boolean = false,
     val alignmentBearingDeg: Double? = null,
     val alignmentRelativeDeg: Double? = null,
+    val alignmentAnnouncing: Boolean = true,
     // Most recent output, whether or not it was actually spoken (#18) — surfaced as plain
     // telemetry (not a live region), so silence mode doesn't defeat itself by auto-announcing this.
     val lastOutput: LastOutput? = null,
@@ -270,6 +271,10 @@ sealed interface GpsAction {
     data object AlignToTrail : GpsAction
 
     data object SpeakAlignmentDelta : GpsAction
+
+    data class SetAlignmentAnnouncing(
+        val enabled: Boolean,
+    ) : GpsAction
 
     data object MarkWaypoint : GpsAction
 
@@ -379,6 +384,7 @@ private data class AudioNavigationGroup(
 private data class InteractionGroup(
     val alignmentBearingDeg: Double?,
     val alignmentRelativeDeg: Double?,
+    val alignmentAnnouncing: Boolean,
     val navigationActive: Boolean,
     val recordingState: TrailRecordingState,
     val navMode: NavMode,
@@ -856,12 +862,13 @@ class GpsViewModel
         private val interactionGroup =
             combine(
                 combine(
-                    alignmentBearingDeg,
-                    alignmentRelativeDeg,
+                    combine(alignmentBearingDeg, alignmentRelativeDeg, alignmentController.announcing) { ab, ar, an ->
+                        Triple(ab, ar, an)
+                    },
                     navigationActive,
                     outputRouter.lastOutput,
-                ) { ab, ar, na, lastOut ->
-                    InteractionGroup(ab, ar, na, TrailRecordingState.Idle, NavMode.NoCollection, lastOut)
+                ) { (ab, ar, an), na, lastOut ->
+                    InteractionGroup(ab, ar, an, na, TrailRecordingState.Idle, NavMode.NoCollection, lastOut)
                 },
                 combine(recordingState, navMode) { rec, nm -> rec to nm },
             ) { group, (rec, nm) -> group.copy(recordingState = rec, navMode = nm) }
@@ -905,6 +912,7 @@ class GpsViewModel
                     alignmentActive = bear.alignmentActive,
                     alignmentBearingDeg = inter.alignmentBearingDeg,
                     alignmentRelativeDeg = inter.alignmentRelativeDeg,
+                    alignmentAnnouncing = inter.alignmentAnnouncing,
                     lastOutput = inter.lastOutput,
                     navigationActive = inter.navigationActive,
                     recordingState = inter.recordingState,
@@ -1441,11 +1449,7 @@ class GpsViewModel
 
         fun setAlignmentToTrail() = alignmentController.alignToTrail()
 
-        /**
-         * Speak the current alignment delta on demand. Driven by the alignment modal's opt-in ticker:
-         * the modal only requests this while auto-read is on, so the app never talks over the rest of
-         * the UI uninvited.
-         */
+        /** Speak the current alignment delta on demand (the dialog's "Read alignment now"). */
         fun speakAlignmentDelta() = alignmentController.speakDelta()
 
         // ── Collection editing from GPS screen ───────────────────────────────────────
@@ -2385,6 +2389,10 @@ class GpsViewModel
 
                 GpsAction.SpeakAlignmentDelta -> {
                     speakAlignmentDelta()
+                }
+
+                is GpsAction.SetAlignmentAnnouncing -> {
+                    alignmentController.setAnnouncing(action.enabled)
                 }
 
                 GpsAction.MarkWaypoint -> {

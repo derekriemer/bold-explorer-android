@@ -7,12 +7,16 @@ import com.boldexplorer.shared.output.OutputKind
 import com.boldexplorer.shared.output.OutputManager
 import com.boldexplorer.shared.output.OutputOrigin
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Owns bearing-alignment state and the math/speech around it, extracted from [GpsViewModel] so that
@@ -42,7 +46,10 @@ class AlignmentController(
     private val _bearingDeg = MutableStateFlow<Double?>(null)
     val bearingDeg: StateFlow<Double?> = _bearingDeg.asStateFlow()
 
-    /** Signed delta between the live compass heading and the alignment target; null when inactive. */
+    /**
+     * Signed delta between the live compass heading and the alignment target; null when inactive.
+     * Eagerly shared so the periodic announcement can read it with no UI collecting.
+     */
     val relativeDeg: StateFlow<Double?> =
         combine(headingDeg, _bearingDeg, _active) { heading, bearing, active ->
             if (active && heading != null && bearing != null) {
@@ -50,7 +57,51 @@ class AlignmentController(
             } else {
                 null
             }
-        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000L), null)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val _announcing = MutableStateFlow(true)
+
+    /**
+     * Whether the periodic readout ([AlignmentAnnouncements.INTERVAL_MS]) is on. On by default for
+     * every alignment; the user may turn it off, and stopping alignment restores the default.
+     */
+    val announcing: StateFlow<Boolean> = _announcing.asStateFlow()
+
+    init {
+        // The controller, not any dialog, owns the timer. collectLatest cancels the previous loop
+        // whenever the condition flips, so there is never more than one — however often a surface
+        // opens, closes or is recreated.
+        scope.launch {
+            combine(_active, _announcing) { active, announcing -> active && announcing }
+                .distinctUntilChanged()
+                .collectLatest { running -> if (running) announceLoop() }
+        }
+    }
+
+    private suspend fun announceLoop() {
+        var lastSpoken: String? = null
+        while (true) {
+            AlignmentAnnouncements.next(relativeDeg.value, lastSpoken)?.let { speech ->
+                lastSpoken = speech
+                outputManager.emit(
+                    OutputEvent(
+                        kind = OutputKind.ALIGNMENT_DELTA,
+                        category = OutputCategory.ALIGNMENT,
+                        // Unsolicited, so absolute silence suppresses it; "Read alignment now" is the
+                        // USER_REQUESTED path that still answers during silence.
+                        origin = OutputOrigin.AUTOMATIC,
+                        speech = speech,
+                        context = mapOf("periodic" to true),
+                    ),
+                )
+            }
+            delay(AlignmentAnnouncements.INTERVAL_MS)
+        }
+    }
+
+    fun setAnnouncing(enabled: Boolean) {
+        _announcing.value = enabled
+    }
 
     /**
      * Activate alignment, seeding the target bearing from the current heading when unset.
@@ -67,6 +118,7 @@ class AlignmentController(
 
     fun stop() {
         _active.value = false
+        _announcing.value = true
     }
 
     /** Re-seed the alignment target to the current compass heading. */
