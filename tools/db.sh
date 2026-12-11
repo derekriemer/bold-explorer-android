@@ -165,9 +165,61 @@ cmd_restore() {
     echo "restored $src into $app_id. Start the app and check the trail list before walking anywhere."
 }
 
+cmd_prune() {
+    local app="" keep=4 dir=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --keep) keep="${2:-}"; shift 2 || die "--keep needs a number" ;;
+            --keep=*) keep="${1#--keep=}"; shift ;;
+            --app) app="${2:-}"; [ -n "$app" ] || die "--app needs a value (google, foss, or a package id)"; shift 2 ;;
+            --app=*) app="${1#--app=}"; shift ;;
+            -*) die "unknown option: $1" ;;
+            *) [ -z "$dir" ] || die "unexpected argument: $1"; dir="$1"; shift ;;
+        esac
+    done
+    case "$keep" in ''|*[!0-9]*) die "--keep needs a whole number, got '$keep'" ;; esac
+    [ "$keep" -ge 1 ] || die "--keep must be at least 1; pruning every backup is never what you want"
+
+    # Named, not guessed — same rule as backup/restore. No device is needed to prune, so this does
+    # not go through resolve_app_id; it only needs the flavor's label to match its own backups.
+    local app_id label root
+    case "${app:-$DEFAULT_APP}" in
+        google) app_id=com.boldexplorer ;;
+        foss)   app_id=com.boldexplorer.foss ;;
+        *.*)    app_id="$app" ;;
+        *)      die "unknown app '$app' — use google, foss, or a package id" ;;
+    esac
+    label=$(flavor_label_for "$app_id")
+    root="${dir:-$BACKUP_ROOT}"
+    [ -d "$root" ] || { echo "nothing to prune: $root does not exist"; return 0; }
+
+    # Names carry a sortable timestamp, so a lexical sort is chronological. Only directories that
+    # match this tool's own naming AND carry its provenance file are ever deleted, so a stray folder
+    # in the backup root is left alone.
+    local -a all=()
+    local d
+    while IFS= read -r d; do
+        [ -f "$d/$SOURCE_FILE" ] || continue
+        all+=("$d")
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -name "bold_explorer-$label-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]" | sort)
+
+    local total=${#all[@]}
+    if [ "$total" -le "$keep" ]; then
+        echo "$total $label backup(s) in $root; keeping all (limit $keep)"
+        return 0
+    fi
+    local i
+    for ((i = 0; i < total - keep; i++)); do
+        echo "  removing ${all[$i]}"
+        rm -rf -- "${all[$i]}"
+    done
+    echo "kept the newest $keep of $total $label backups in $root"
+}
+
 case "${1:-}" in
     backup)  shift; cmd_backup "$@" ;;
     restore) shift; cmd_restore "$@" ;;
+    prune)   shift; cmd_prune "$@" ;;
     *)
         cat >&2 <<USAGE
 usage:
@@ -175,6 +227,8 @@ usage:
         pull the database (default dir: $BACKUP_ROOT)
   tools/db.sh restore <dir> --force [--app google|foss]
         push a backup back onto the device
+  tools/db.sh prune [dir] [--keep N] [--app google|foss]
+        delete all but the newest N backups of one flavor (default 4); needs no device
 
 --app picks which install to touch; google and foss are separate app IDs and can
 be installed side by side. Defaults to $DEFAULT_APP, and never falls back to the
