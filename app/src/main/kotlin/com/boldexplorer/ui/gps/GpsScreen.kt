@@ -806,10 +806,10 @@ private fun ContextualTrailActions(
                     )
                 }
                 if (TrailEndAction.Extend in navMode.actions && trailSelected) {
-                    Button(
-                        onClick = { onAction(GpsAction.ExtendTrailFromCollectionEnd(end)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Extend ${end.trail.name}") }
+                    ExtendTrailAffordance(
+                        trailName = end.trail.name,
+                        onConfirm = { onAction(GpsAction.ExtendTrailFromCollectionEnd(end)) },
+                    )
                 }
             }
 
@@ -921,6 +921,38 @@ private fun FollowAffordance(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showChooser = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+/** Extend button that asks for confirmation first, since new points can't be told apart afterwards. */
+@Composable
+private fun ExtendTrailAffordance(
+    trailName: String,
+    onConfirm: () -> Unit,
+) {
+    var showConfirm by remember { mutableStateOf(false) }
+    Button(
+        onClick = { showConfirm = true },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Extend $trailName") }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text("Extend $trailName?") },
+            text = { Text("This adds new track points to the existing trail.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirm = false
+                        onConfirm()
+                    },
+                ) { Text("Extend") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) { Text("Cancel") }
             },
         )
     }
