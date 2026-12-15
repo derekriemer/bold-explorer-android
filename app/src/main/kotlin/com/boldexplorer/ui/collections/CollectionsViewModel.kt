@@ -37,6 +37,15 @@ data class CollectionContents(
     val trails: List<Trail>,
 )
 
+/** A waypoint/trail removal awaiting user confirmation. [strands] is true when it is the item's last collection. */
+data class PendingRemoval(
+    val collectionId: Long,
+    val itemId: Long,
+    val itemName: String,
+    val isTrail: Boolean,
+    val strands: Boolean,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CollectionsViewModel
@@ -159,7 +168,44 @@ class CollectionsViewModel
             }
         }
 
-        fun removeWaypoint(
+        private val _pendingRemoval = MutableStateFlow<PendingRemoval?>(null)
+        val pendingRemoval: StateFlow<PendingRemoval?> = _pendingRemoval.asStateFlow()
+
+        /** Starts the confirmation flow for removing a waypoint from a collection. */
+        fun requestRemoveWaypoint(
+            collectionId: Long,
+            waypointId: Long,
+            name: String,
+        ) {
+            viewModelScope.launch {
+                val others = collectionRepo.collectionsForWaypoint(waypointId).count { it.id != collectionId }
+                _pendingRemoval.value = PendingRemoval(collectionId, waypointId, name, isTrail = false, strands = others == 0)
+            }
+        }
+
+        /** Starts the confirmation flow for removing a trail from a collection. */
+        fun requestRemoveTrail(
+            collectionId: Long,
+            trailId: Long,
+            name: String,
+        ) {
+            viewModelScope.launch {
+                val others = collectionRepo.collectionsForTrail(trailId).count { it.id != collectionId }
+                _pendingRemoval.value = PendingRemoval(collectionId, trailId, name, isTrail = true, strands = others == 0)
+            }
+        }
+
+        fun cancelRemoval() {
+            _pendingRemoval.value = null
+        }
+
+        fun confirmRemoval() {
+            val pending = _pendingRemoval.value ?: return
+            _pendingRemoval.value = null
+            if (pending.isTrail) removeTrail(pending.collectionId, pending.itemId) else removeWaypoint(pending.collectionId, pending.itemId)
+        }
+
+        private fun removeWaypoint(
             collectionId: Long,
             waypointId: Long,
         ) {
@@ -179,7 +225,7 @@ class CollectionsViewModel
             }
         }
 
-        fun removeTrail(
+        private fun removeTrail(
             collectionId: Long,
             trailId: Long,
         ) {
