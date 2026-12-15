@@ -21,6 +21,19 @@ data class GpxParseResult(
             }
         return if (parts.isEmpty()) "Nothing to import" else parts.joinToString(", ")
     }
+
+    /** Wording for the pre-import confirmation: waypoints, trails and total trail points. */
+    val previewSummary: String get() {
+        val pointCount = trails.sumOf { it.points.size }
+        val parts =
+            buildList {
+                if (waypoints.isNotEmpty()) add("${waypoints.size} waypoint${if (waypoints.size == 1) "" else "s"}")
+                if (trails.isNotEmpty()) {
+                    add("${trails.size} trail${if (trails.size == 1) "" else "s"} ($pointCount point${if (pointCount == 1) "" else "s"})")
+                }
+            }
+        return if (parts.isEmpty()) "Nothing to import" else parts.joinToString(", ")
+    }
 }
 
 data class ParsedWaypoint(

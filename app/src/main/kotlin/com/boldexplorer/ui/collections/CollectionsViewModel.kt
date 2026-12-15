@@ -37,6 +37,21 @@ data class CollectionContents(
     val trails: List<Trail>,
 )
 
+/** A parsed GPX file awaiting user confirmation. [targetCollectionId] is null for a new collection. */
+data class PendingGpxImport(
+    val targetCollectionId: Long?,
+    val targetName: String,
+    val result: GpxParseResult,
+) {
+    val message: String
+        get() =
+            if (targetCollectionId == null) {
+                "Import ${result.previewSummary} as new collection \"$targetName\"?"
+            } else {
+                "Import ${result.previewSummary} into existing collection \"$targetName\"?"
+            }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CollectionsViewModel
@@ -214,33 +229,58 @@ class CollectionsViewModel
             _exportStatus.value = null
         }
 
-        /** Creates a new collection (named from the GPX file) and imports its contents into it. */
+        private val _pendingImport = MutableStateFlow<PendingGpxImport?>(null)
+        val pendingImport: StateFlow<PendingGpxImport?> = _pendingImport.asStateFlow()
+
+        /** Parses [uri] and stages it for confirmation; nothing is written until [confirmImport]. */
         fun importGpx(
             uri: Uri,
             fallbackName: String,
         ) {
             viewModelScope.launch {
                 readGpx(uri)?.let { result ->
-                    val collectionName = result.collectionName ?: fallbackName
-                    val collectionId = collectionRepo.create(collectionName, null)
-                    loadContents(collectionId)
-                    applyGpxImport(collectionId, result)
-                    _toast.value = "Imported \"$collectionName\" — ${result.summary}"
+                    _pendingImport.value =
+                        PendingGpxImport(
+                            targetCollectionId = null,
+                            targetName = result.collectionName ?: fallbackName,
+                            result = result,
+                        )
                 }
             }
         }
 
-        /** Imports a GPX file's waypoints/trails directly into an existing [collectionId]. */
+        /** Parses [uri] and stages it for confirmation into the existing [collectionId]. */
         fun importGpxIntoCollection(
             collectionId: Long,
             uri: Uri,
         ) {
             viewModelScope.launch {
                 readGpx(uri)?.let { result ->
+                    val name = collectionRepo.getById(collectionId)?.name ?: "collection"
+                    _pendingImport.value = PendingGpxImport(collectionId, name, result)
+                }
+            }
+        }
+
+        fun cancelImport() {
+            _pendingImport.value = null
+        }
+
+        fun confirmImport() {
+            val pending = _pendingImport.value ?: return
+            _pendingImport.value = null
+            viewModelScope.launch {
+                val result = pending.result
+                val existingId = pending.targetCollectionId
+                if (existingId == null) {
+                    val collectionId = collectionRepo.create(pending.targetName, null)
                     loadContents(collectionId)
                     applyGpxImport(collectionId, result)
-                    val name = collectionRepo.getById(collectionId)?.name ?: "collection"
-                    _toast.value = "Imported ${result.summary} into $name"
+                    _toast.value = "Imported \"${pending.targetName}\" — ${result.summary}"
+                } else {
+                    loadContents(existingId)
+                    applyGpxImport(existingId, result)
+                    _toast.value = "Imported ${result.summary} into ${pending.targetName}"
                 }
             }
         }
