@@ -26,6 +26,30 @@ data class GpsBackgroundSessionState(
         get() = activeModes.isNotEmpty()
 }
 
+/** Seam over [AudioCuePlayer] so session lifecycle is testable on the JVM. */
+internal interface BeaconPlayback {
+    fun start(inputs: BeaconAudioInputs)
+
+    fun stop()
+}
+
+private class AudioCuePlayerPlayback(
+    private val player: AudioCuePlayer,
+) : BeaconPlayback {
+    override fun start(inputs: BeaconAudioInputs) =
+        player.start(
+            accuracyM = inputs.accuracyM,
+            relativeDeg = inputs.relativeDeg,
+            frequentCuesActive = inputs.alignmentActive,
+            beaconCuesEnabled = inputs.beaconCuesEnabled,
+            location = inputs.location,
+            trailGuidance = inputs.trailGuidance,
+            smoothedHeading = inputs.smoothedHeading,
+        )
+
+    override fun stop() = player.stop()
+}
+
 data class BeaconAudioInputs(
     val accuracyM: StateFlow<Double?>,
     val relativeDeg: StateFlow<Double?>,
@@ -44,11 +68,16 @@ data class BeaconAudioInputs(
  * startForeground() succeeds.
  */
 @Singleton
-class GpsBackgroundSession
-    @Inject
-    constructor(
-        private val audioCuePlayer: AudioCuePlayer,
-    ) {
+class GpsBackgroundSession internal constructor(
+    private val audioCuePlayer: BeaconPlayback,
+    private val subscribers: LocationSubscriberRegistry,
+) {
+        @Inject
+        constructor(
+            audioCuePlayer: AudioCuePlayer,
+            subscribers: LocationSubscriberRegistry,
+        ) : this(AudioCuePlayerPlayback(audioCuePlayer), subscribers)
+
         private val _state = MutableStateFlow(GpsBackgroundSessionState())
         val state: StateFlow<GpsBackgroundSessionState> = _state.asStateFlow()
 
@@ -92,6 +121,18 @@ class GpsBackgroundSession
             stopBeaconPlaybackIfIdle()
         }
 
+        /**
+         * Ends every session unconditionally (#54 policy: removal from recents or an explicit stop
+         * from the notification ends navigation and recording). Clears all modes, stops beacon and
+         * alignment audio, and revokes every location subscriber so debug outputs stop too.
+         */
+        fun endAllSessions() {
+            alignmentActive = false
+            _state.value = _state.value.copy(activeModes = emptySet())
+            stopBeaconPlayback(force = true)
+            subscribers.releaseAll()
+        }
+
         fun onServiceStarted() {
             _state.value = _state.value.copy(serviceStarted = true)
             startBeaconPlaybackIfNeeded()
@@ -108,15 +149,7 @@ class GpsBackgroundSession
                     (_state.value.serviceStarted && GpsBackgroundMode.BeaconNavigation in _state.value.activeModes)
             if (!shouldPlay || _state.value.beaconPlaybackActive) return
             val inputs = beaconInputs ?: return
-            audioCuePlayer.start(
-                accuracyM = inputs.accuracyM,
-                relativeDeg = inputs.relativeDeg,
-                frequentCuesActive = inputs.alignmentActive,
-                beaconCuesEnabled = inputs.beaconCuesEnabled,
-                location = inputs.location,
-                trailGuidance = inputs.trailGuidance,
-                smoothedHeading = inputs.smoothedHeading,
-            )
+            audioCuePlayer.start(inputs)
             _state.value = _state.value.copy(beaconPlaybackActive = true)
         }
 

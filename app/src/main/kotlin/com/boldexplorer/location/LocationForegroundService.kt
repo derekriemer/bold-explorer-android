@@ -3,6 +3,7 @@ package com.boldexplorer.location
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
@@ -13,7 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import javax.inject.Inject
 
 /**
@@ -24,7 +28,8 @@ import javax.inject.Inject
  * The ViewModel also subscribes to the same SharedFlow, so location updates continue
  * seamlessly when the user returns to the app.
  *
- * Stop via ACTION_STOP (or call stopSelf/stopService from the UI).
+ * Stop via ACTION_STOP (only when idle), ACTION_STOP_ALL (notification Stop button), or removal
+ * from recents (onTaskRemoved). The last two end all sessions; see ADR 0003.
  */
 @AndroidEntryPoint
 class LocationForegroundService : Service() {
@@ -34,8 +39,12 @@ class LocationForegroundService : Service() {
     @Inject
     lateinit var backgroundSession: GpsBackgroundSession
 
+    @Inject
+    lateinit var subscribers: LocationSubscriberRegistry
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var locationJob: Job? = null
+    private var stateJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -52,6 +61,11 @@ class LocationForegroundService : Service() {
                 startTracking()
             }
 
+            // Explicit user stop from the notification: ends everything, not only when idle.
+            ACTION_STOP_ALL -> {
+                endEverything()
+            }
+
             // null = restarted by Android after process kill
             ACTION_STOP -> {
                 if (!backgroundSession.state.value.needsForegroundService) {
@@ -60,7 +74,21 @@ class LocationForegroundService : Service() {
                 }
             }
         }
-        return START_STICKY
+        // Session state lives in memory and dies with the process, so a restarted service would hold
+        // GPS with no session behind it. Never restart.
+        return START_NOT_STICKY
+    }
+
+    /** Policy (#54): removing the app from recents ends navigation, recording and debug outputs. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        endEverything()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun endEverything() {
+        backgroundSession.endAllSessions()
+        stopTracking()
+        stopSelf()
     }
 
     private fun startTracking() {
@@ -84,13 +112,25 @@ class LocationForegroundService : Service() {
                 locationProvider.locationFlow
                     .launchIn(scope)
         }
+        subscribers.acquire(SUBSCRIBER_ID)
         backgroundSession.onServiceStarted()
+        if (stateJob == null) {
+            stateJob =
+                backgroundSession.state
+                    .map { it.activeModes }
+                    .distinctUntilChanged()
+                    .onEach { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification()) }
+                    .launchIn(scope)
+        }
     }
 
     private fun stopTracking() {
         locationProvider.setBackgroundMode(false)
         locationJob?.cancel()
         locationJob = null
+        stateJob?.cancel()
+        stateJob = null
+        subscribers.release(SUBSCRIBER_ID)
         backgroundSession.onServiceStopped()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -116,18 +156,39 @@ class LocationForegroundService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): Notification =
-        Notification
+    private fun buildNotification(): Notification {
+        val stopIntent =
+            PendingIntent.getService(
+                this,
+                0,
+                Intent(this, LocationForegroundService::class.java).setAction(ACTION_STOP_ALL),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        return Notification
             .Builder(this, CHANNEL_ID)
             .setContentTitle("Bold Explorer")
-            .setContentText("GPS tracking active")
+            .setContentText(describeModes(backgroundSession.state.value.activeModes))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stopIntent).build())
             .build()
+    }
+
+    private fun describeModes(modes: Set<GpsBackgroundMode>): String {
+        val parts =
+            buildList {
+                if (GpsBackgroundMode.AutoRecord in modes) add("Recording trail")
+                if (GpsBackgroundMode.TrailFollow in modes || GpsBackgroundMode.CollectionFollow in modes) add("Following trail")
+                if (GpsBackgroundMode.BeaconNavigation in modes) add("Beacon navigation")
+            }
+        return if (parts.isEmpty()) "GPS tracking active" else parts.joinToString(", ")
+    }
 
     companion object {
         const val ACTION_START = "com.boldexplorer.location.START"
         const val ACTION_STOP = "com.boldexplorer.location.STOP"
+        const val ACTION_STOP_ALL = "com.boldexplorer.location.STOP_ALL"
+        const val SUBSCRIBER_ID = "foreground-service"
         private const val NOTIFICATION_ID = 1001
         private const val CHANNEL_ID = "bold_explorer_location"
     }
