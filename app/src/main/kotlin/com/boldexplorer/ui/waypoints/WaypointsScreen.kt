@@ -567,6 +567,23 @@ private fun MoveToCollectionDialog(
         return
     }
 
+    var pending by remember { mutableStateOf<ExplorerCollection?>(null) }
+    pending?.let { col ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Move Waypoint?") },
+            text = {
+                Text(
+                    "Move \"$waypointName\" to \"${col.name}\"? " +
+                        "It will be removed from its current collection.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { onConfirm(col.id) }) { Text("Move") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Move $waypointName to…") },
@@ -574,7 +591,7 @@ private fun MoveToCollectionDialog(
             Column {
                 collections.forEach { col ->
                     TextButton(
-                        onClick = { onConfirm(col.id) },
+                        onClick = { pending = col },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
