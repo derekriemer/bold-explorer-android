@@ -327,6 +327,18 @@ class WaypointsViewModel
             }
         }
 
+        /** Remove [waypointId] from [trailId] only; the waypoint itself is kept. */
+        fun detach(
+            waypointId: Long,
+            trailId: Long,
+        ) {
+            viewModelScope.launch {
+                waypointRepo.detach(trailId, waypointId)
+                _attachedTrailIds.value = waypointRepo.trailIdsFor(waypointId)
+                _toast.value = "Removed from trail"
+            }
+        }
+
         fun loadWaypointCollections(waypointId: Long) {
             viewModelScope.launch {
                 _waypointCollectionIds.value = collectionRepo.collectionsForWaypoint(waypointId).map { it.id }.toSet()
