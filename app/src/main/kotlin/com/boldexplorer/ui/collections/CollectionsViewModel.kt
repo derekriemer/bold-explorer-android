@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.boldexplorer.gpx.GpxFileWriter
 import com.boldexplorer.gpx.GpxParseResult
 import com.boldexplorer.gpx.GpxParser
+import com.boldexplorer.location.SelectedCollectionHolder
 import com.boldexplorer.shared.geo.LatLng
 import com.boldexplorer.shared.geo.haversineDistanceMeters
 import com.boldexplorer.shared.gpx.GpxExporter
@@ -46,6 +47,7 @@ class CollectionsViewModel
         private val collectionRepo: CollectionRepository,
         private val waypointRepo: WaypointRepository,
         private val trailRepo: TrailRepository,
+        private val selectedCollectionHolder: SelectedCollectionHolder,
         locationProvider: LocationProvider,
     ) : ViewModel() {
         // Eagerly so we always have a cached location when the add-waypoints dialog opens,
@@ -144,6 +146,9 @@ class CollectionsViewModel
         fun delete(id: Long) {
             viewModelScope.launch {
                 collectionRepo.remove(id)
+                if (selectedCollectionHolder.selectedCollectionId.value == id) {
+                    selectedCollectionHolder.select(null)
+                }
                 _loadedCollectionIds.value = _loadedCollectionIds.value - id
                 _toast.value = "Collection deleted"
             }

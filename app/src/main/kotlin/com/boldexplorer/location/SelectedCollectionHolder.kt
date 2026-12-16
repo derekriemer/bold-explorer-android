@@ -1,6 +1,7 @@
 package com.boldexplorer.location
 
 import android.content.Context
+import com.boldexplorer.shared.repository.CollectionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,18 +16,10 @@ interface SelectedCollectionStore {
     fun save(id: Long?)
 }
 
-/** In-memory store; used by tests and as a no-persistence default. */
-class InMemorySelectedCollectionStore(
-    private var value: Long? = null,
-) : SelectedCollectionStore {
-    override fun load(): Long? = value
-
-    override fun save(id: Long?) {
-        value = id
-    }
-}
-
-/** SharedPreferences-backed store. Synchronous so the id is available at construction. */
+/**
+ * SharedPreferences-backed store. Deliberately not DataStore (unlike `AppSettings`): the id must be
+ * readable synchronously at construction so the first emission is already the restored value.
+ */
 class SharedPrefsSelectedCollectionStore(
     context: Context,
 ) : SelectedCollectionStore {
@@ -65,5 +58,19 @@ class SelectedCollectionHolder(
     fun select(id: Long?) {
         _selectedCollectionId.value = id
         store.save(id)
+    }
+
+    /**
+     * Drop the selection if it no longer refers to an existing collection (deleted, or the database
+     * was restored/cleared), so a stale persisted id cannot leave screens silently empty (#97).
+     */
+    fun clearIfMissing(existingIds: Set<Long>) {
+        val current = _selectedCollectionId.value ?: return
+        if (current !in existingIds) select(null)
+    }
+
+    /** Validate the current (possibly restored) selection against [repo]. */
+    suspend fun reconcile(repo: CollectionRepository) {
+        clearIfMissing(repo.getAll().map { it.id }.toSet())
     }
 }

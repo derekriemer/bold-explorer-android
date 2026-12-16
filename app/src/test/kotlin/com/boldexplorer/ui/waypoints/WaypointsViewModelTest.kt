@@ -4,6 +4,7 @@ import com.boldexplorer.db.CollectionRepositoryImpl
 import com.boldexplorer.db.TrailRepositoryImpl
 import com.boldexplorer.db.WaypointRepositoryImpl
 import com.boldexplorer.db.createTestDatabase
+import com.boldexplorer.location.InMemorySelectedCollectionStore
 import com.boldexplorer.location.SelectedCollectionHolder
 import com.boldexplorer.location.TargetingStateHolder
 import com.boldexplorer.shared.location.LocationProvider
@@ -63,7 +64,7 @@ class WaypointsViewModelTest {
             trailRepo.create(homeId, "Driveway", null)
             trailRepo.create(lakeId, "Lake Loop Trail", null)
 
-            val selectedCollectionHolder = SelectedCollectionHolder(com.boldexplorer.location.InMemorySelectedCollectionStore())
+            val selectedCollectionHolder = SelectedCollectionHolder(InMemorySelectedCollectionStore())
             selectedCollectionHolder.select(lakeId)
 
             val viewModel =

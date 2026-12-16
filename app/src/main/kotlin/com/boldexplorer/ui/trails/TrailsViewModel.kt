@@ -67,6 +67,10 @@ class TrailsViewModel
 
         val selectedCollectionId: StateFlow<Long?> = selectedCollectionHolder.selectedCollectionId
 
+        init {
+            viewModelScope.launch { selectedCollectionHolder.reconcile(collectionRepo) }
+        }
+
         private val _query = MutableStateFlow("")
         val query: StateFlow<String> = _query.asStateFlow()
 
