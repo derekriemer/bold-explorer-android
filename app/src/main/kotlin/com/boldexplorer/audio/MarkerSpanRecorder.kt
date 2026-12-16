@@ -40,7 +40,7 @@ data class OpenSpan(
 class MarkerSpanRecorder
     @Inject
     constructor(
-        private val audioEventLog: AudioLogSink,
+        private val audioEventLog: LogSink,
     ) {
         private val _openSpan = MutableStateFlow<OpenSpan?>(null)
         val openSpan: StateFlow<OpenSpan?> = _openSpan.asStateFlow()
@@ -59,9 +59,9 @@ class MarkerSpanRecorder
             if (_openSpan.value != null) end(nowMs)
             _openSpan.value = OpenSpan(label = label, startedAtMs = nowMs)
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = nowMs,
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = TRIGGER_START,
                     inputs = label,
                     outputs = "span=$nowMs",
@@ -77,9 +77,9 @@ class MarkerSpanRecorder
             _openSpan.value = null
             val durationMs = (nowMs - open.startedAtMs).coerceAtLeast(0L)
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = nowMs,
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = TRIGGER_END,
                     inputs = open.label,
                     outputs = "span=${open.startedAtMs} duration_ms=$durationMs",

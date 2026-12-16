@@ -70,7 +70,7 @@ data class LiveRegionAnnouncement(
     val text: String,
 )
 
-/** User-facing "what did we last emit" surface — distinct from [AudioEventLog], which stays the
+/** User-facing "what did we last emit" surface — distinct from [EventLog], which stays the
  * full-payload debug JSONL log. Unconsumed by UI for now; seam for a future last-output display. */
 data class LastOutput(
     val text: String,
@@ -81,7 +81,7 @@ data class LastOutput(
 /**
  * Sole consumer of [OutputManager]'s events (see issue #11). Fans each event out to the live
  * region, TTS, the debug audio log, and the [lastOutput] surface. Owns its own process-lifetime
- * scope, same pattern as [AudioEventLog].
+ * scope, same pattern as [EventLog].
  */
 @Singleton
 class OutputRouter
@@ -92,7 +92,7 @@ class OutputRouter
         settingsRepo: SettingsRepository,
         private val ttsEngine: TtsEngine,
         private val appForegroundState: AppForegroundState,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val settings: StateFlow<AppSettings> =
@@ -131,9 +131,9 @@ class OutputRouter
 
             runCatching {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = System.currentTimeMillis(),
-                        kind = AudioLogEntry.Kind.TTS_ANNOUNCEMENT,
+                        kind = LogEntry.Kind.TTS_ANNOUNCEMENT,
                         trigger = event.kind.name,
                         inputs = "text=\"$text\"",
                         outputs = "",

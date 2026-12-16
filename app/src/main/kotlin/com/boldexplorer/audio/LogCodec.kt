@@ -3,10 +3,10 @@ package com.boldexplorer.audio
 import org.json.JSONObject
 
 /**
- * JSONL serialization for [AudioLogEntry].
+ * JSONL serialization for [LogEntry].
  *
- * Split out of `AudioEventLog` so it can be unit-tested without an Android [android.content.Context]
- * — the round-tripping of [AudioLogEntry.extra] is the part worth pinning, and it was silently
+ * Split out of `EventLog` so it can be unit-tested without an Android [android.content.Context]
+ * — the round-tripping of [LogEntry.extra] is the part worth pinning, and it was silently
  * broken before v2.
  *
  * ## Schema versions
@@ -20,18 +20,18 @@ import org.json.JSONObject
  * v1 lines still parse, and their flattened extras are recovered by treating every unrecognised
  * top-level key as an extra — which fixes the old logs too, rather than only new ones.
  */
-object AudioLogCodec {
+object LogCodec {
     /** Current schema version, written into every line as `v`. */
     const val SCHEMA_VERSION = 2
 
     private const val KEY_VERSION = "v"
     private const val KEY_EXTRA = "extra"
 
-    /** Top-level keys that belong to the entry itself rather than to [AudioLogEntry.extra]. */
+    /** Top-level keys that belong to the entry itself rather than to [LogEntry.extra]. */
     private val CORE_KEYS =
         setOf(KEY_VERSION, KEY_EXTRA, "ts", "kind", "trigger", "inputs", "outputs", "played", "note")
 
-    fun format(entry: AudioLogEntry): String =
+    fun format(entry: LogEntry): String =
         JSONObject()
             .apply {
                 put(KEY_VERSION, SCHEMA_VERSION)
@@ -54,13 +54,13 @@ object AudioLogCodec {
      * A corrupt or future-versioned line is skipped rather than thrown on: losing one line of a
      * field log is a nuisance, losing the whole file is the end of a walk's worth of data.
      */
-    fun parse(line: String): AudioLogEntry? {
+    fun parse(line: String): LogEntry? {
         if (line.isBlank()) return null
         return runCatching {
             val json = JSONObject(line)
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = json.getLong("ts"),
-                kind = AudioLogEntry.Kind.valueOf(json.getString("kind")),
+                kind = LogEntry.Kind.valueOf(json.getString("kind")),
                 trigger = json.getString("trigger"),
                 inputs = json.getString("inputs"),
                 outputs = json.getString("outputs"),
@@ -75,9 +75,9 @@ object AudioLogCodec {
     fun restoreRecent(
         lines: Sequence<String>,
         maxEntries: Int,
-    ): List<AudioLogEntry> {
+    ): List<LogEntry> {
         require(maxEntries > 0)
-        val recent = ArrayDeque<AudioLogEntry>()
+        val recent = ArrayDeque<LogEntry>()
         lines.forEach { line ->
             val entry = parse(line) ?: return@forEach
             if (recent.size == maxEntries) recent.removeFirst()

@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.boldexplorer.audio.AudioEngine
-import com.boldexplorer.audio.AudioEventLog
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.EventLog
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.audio.MarkerSpanRecorder
 import com.boldexplorer.audio.ShadowMatchMonitor
 import com.boldexplorer.audio.ShadowMatchSnapshot
@@ -45,7 +45,7 @@ class DebugViewModel
         private val waypointRepo: WaypointRepository,
         private val audioEngine: AudioEngine,
         private val scheduler: AudioCueScheduler,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
         private val shadowMatchMonitor: ShadowMatchMonitor,
         private val hapticMonitor: AccuracyHapticMonitor,
     ) : ViewModel() {
@@ -85,7 +85,7 @@ class DebugViewModel
 
         // ── Audio log ─────────────────────────────────────────────────────────────────
 
-        val logEntries: StateFlow<List<AudioLogEntry>> = audioEventLog.entries
+        val logEntries: StateFlow<List<LogEntry>> = audioEventLog.entries
 
         private val _logStatus = MutableStateFlow<String?>(null)
         val logStatus: StateFlow<String?> = _logStatus.asStateFlow()
@@ -107,9 +107,9 @@ class DebugViewModel
             _pendingMarkerTimestampMs.value = null
             viewModelScope.launch {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = ts,
-                        kind = AudioLogEntry.Kind.USER_MARKER,
+                        kind = LogEntry.Kind.USER_MARKER,
                         trigger = "IMPORTANT button",
                         inputs = "",
                         outputs = "",
@@ -274,9 +274,9 @@ class DebugViewModel
                 accuracyOverrideM = preset.accuracyM,
             )
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = System.currentTimeMillis(),
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = "GpsDegradationArmed",
                     inputs = preset.label,
                     outputs = "bearing=$biasBearingDeg",
@@ -289,9 +289,9 @@ class DebugViewModel
         fun disarmDegradation() {
             degradation.disarm()
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = System.currentTimeMillis(),
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = "GpsDegradationDisarmed",
                     inputs = "",
                     outputs = "",

@@ -38,7 +38,7 @@ class TrailMatchLogTest {
         provider = "gps",
     )
 
-    private fun loggedEntry(sample: LocationSample = fix()): AudioLogEntry {
+    private fun loggedEntry(sample: LocationSample = fix()): LogEntry {
         val poly = northTrail()
         val tracker = ProgressTracker(poly)
         val recorder = MatchEvidenceRecorder(poly)
@@ -50,7 +50,7 @@ class TrailMatchLogTest {
     fun aLoggedFix_survivesAFullWriteReadCycle() {
         val original = fix()
 
-        val parsed = assertNotNull(AudioLogCodec.parse(AudioLogCodec.format(loggedEntry(original))))
+        val parsed = assertNotNull(LogCodec.parse(LogCodec.format(loggedEntry(original))))
         val replayed = assertNotNull(parsed.toReplayFix(), "a trail-match entry must yield its fix back")
 
         // This is the requirement in one assertion: what went to disk comes back well enough to
@@ -76,13 +76,13 @@ class TrailMatchLogTest {
             (0..30).map { i ->
                 val sample = fix(lat = 40.0 + (100.0 + i * 1.4) / 111_194.9, timestamp = 1_700_000_000_000 + i * 1000L)
                 val match = tracker.onFix(sample)
-                AudioLogCodec.format(trailMatchLogEntry(sample, match, recorder.observe(sample, match)))
+                LogCodec.format(trailMatchLogEntry(sample, match, recorder.observe(sample, match)))
             }
 
         val replayTracker = ProgressTracker(northTrail())
         var last: com.boldexplorer.shared.navigation.TrailMatch? = null
         for (line in lines) {
-            val replayFix = assertNotNull(AudioLogCodec.parse(line)?.toReplayFix())
+            val replayFix = assertNotNull(LogCodec.parse(line)?.toReplayFix())
             last = replayTracker.onFix(replayFix)
         }
 
@@ -118,7 +118,7 @@ class TrailMatchLogTest {
     fun theRecord_staysWithinABudgetedLineSize() {
         // The ADR asks for the append rate to be verified rather than assumed before shipping.
         // One entry per fix at 1 Hz is ~3600 lines/hour, so line size sets the hourly volume.
-        val bytes = AudioLogCodec.format(loggedEntry()).length
+        val bytes = LogCodec.format(loggedEntry()).length
 
         val perHourMb = bytes * 3600.0 / 1_048_576.0
         assertTrue(
@@ -131,9 +131,9 @@ class TrailMatchLogTest {
     @Test
     fun aNonMatchEntry_yieldsNoReplayFix() {
         val other =
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = 1,
-                kind = AudioLogEntry.Kind.TTS_ANNOUNCEMENT,
+                kind = LogEntry.Kind.TTS_ANNOUNCEMENT,
                 trigger = "t",
                 inputs = "i",
                 outputs = "o",

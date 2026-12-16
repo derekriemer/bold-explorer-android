@@ -7,23 +7,23 @@ import kotlin.test.assertEquals
 class CueOutputLifecycleTest {
     @Test
     fun session_logsStartAndEnd() {
-        val entries = mutableListOf<AudioLogEntry>()
-        val lifecycle = CueOutputLifecycle(FakeAudioEventLog(entries::add)) { 1_000L }
+        val entries = mutableListOf<LogEntry>()
+        val lifecycle = CueOutputLifecycle(FakeEventLog(entries::add)) { 1_000L }
 
         lifecycle.sessionStarted()
         lifecycle.sessionEnded("navigation_stop")
 
         assertEquals(2, entries.size)
-        assertEquals(AudioLogEntry.Kind.AUDIO_OUTPUT, entries[0].kind)
+        assertEquals(LogEntry.Kind.AUDIO_OUTPUT, entries[0].kind)
         assertEquals("state=SESSION_STARTED", entries[0].outputs)
         assertEquals("state=SESSION_ENDED, reason=navigation_stop", entries[1].outputs)
     }
 
     @Test
     fun track_logsOneBoundedLifetimeAcrossReopens() {
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var nowMs = 1_000L
-        val lifecycle = CueOutputLifecycle(FakeAudioEventLog(entries::add)) { nowMs }
+        val lifecycle = CueOutputLifecycle(FakeEventLog(entries::add)) { nowMs }
 
         val lease = lifecycle.trackOpened("session_open", warmupBudgetMs = 3_000L)
         nowMs = 1_175L
@@ -36,8 +36,8 @@ class CueOutputLifecycleTest {
 
     @Test
     fun trackPaused_isDistinctFromTrackClosed() {
-        val entries = mutableListOf<AudioLogEntry>()
-        val lifecycle = CueOutputLifecycle(FakeAudioEventLog(entries::add)) { 1_000L }
+        val entries = mutableListOf<LogEntry>()
+        val lifecycle = CueOutputLifecycle(FakeEventLog(entries::add)) { 1_000L }
 
         lifecycle.trackPaused("focus_lost")
 
@@ -48,8 +48,8 @@ class CueOutputLifecycleTest {
 
     @Test
     fun cuePlayed_carriesCueCadenceAndOutcomeIndependentOfTrackChurn() {
-        val entries = mutableListOf<AudioLogEntry>()
-        val lifecycle = CueOutputLifecycle(FakeAudioEventLog(entries::add)) { 1_000L }
+        val entries = mutableListOf<LogEntry>()
+        val lifecycle = CueOutputLifecycle(FakeEventLog(entries::add)) { 1_000L }
 
         lifecycle.cuePlayed("AlignmentPing", CueCadence.Frequent, outcome = "timeout")
 
@@ -61,13 +61,13 @@ class CueOutputLifecycleTest {
 
     @Test
     fun unavailableTrack_isLoggedWithoutClaimingPlaybackStarted() {
-        val entries = mutableListOf<AudioLogEntry>()
-        val lifecycle = CueOutputLifecycle(FakeAudioEventLog(entries::add)) { 1_000L }
+        val entries = mutableListOf<LogEntry>()
+        val lifecycle = CueOutputLifecycle(FakeEventLog(entries::add)) { 1_000L }
 
         lifecycle.unavailable("AlignmentPing", reason = "track_create_failed")
 
         assertEquals(1, entries.size)
-        assertEquals(AudioLogEntry.Kind.AUDIO_OUTPUT, entries.single().kind)
+        assertEquals(LogEntry.Kind.AUDIO_OUTPUT, entries.single().kind)
         assertEquals("state=UNAVAILABLE, reason=track_create_failed", entries.single().outputs)
     }
 }
