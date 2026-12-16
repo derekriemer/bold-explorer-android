@@ -986,7 +986,10 @@ class GpsViewModel
                     // Drive CollectionExplorer on every fix; it is the primary navigator. When no
                     // collection is loaded its state is Idle and onLocationUpdate is a no-op.
                     val travelHeadingDeg = sample.heading?.takeIf { (sample.speed ?: 0.0) >= MIN_TRAVEL_HEADING_SPEED_MPS }
-                    announceCollectionEvent(collectionExplorer.onLocationUpdate(LatLng(sample.lat, sample.lon), travelHeadingDeg))
+                    val explorerEvent = collectionExplorer.onLocationUpdate(LatLng(sample.lat, sample.lon), travelHeadingDeg)
+                    // Issue #105: the stop()/load()/fix coroutines are unordered, so verify at the point
+                    // of action that the event came from the collection selected right now.
+                    if (explorerEvent == null || explorerEventIsCurrent()) announceCollectionEvent(explorerEvent)
                     maybeRecordTrackPoint(sample)
                 }
             }
@@ -2017,11 +2020,17 @@ class GpsViewModel
          * No-op when no collection is selected.
          */
         private fun reloadCollectionExplorer(points: List<CollectionPoint>) {
-            if (selectedCollectionHolder.selectedCollectionId.value == null) return
+            val selectedId = selectedCollectionHolder.selectedCollectionId.value ?: return
             val currentAutoAdvance =
                 (collectionExplorer.state.value as? CollectionExplorerState.Active)
                     ?.autoAdvance ?: false
-            collectionExplorer.load(points, currentAutoAdvance)
+            collectionExplorer.load(points, currentAutoAdvance, collectionId = selectedId)
+        }
+
+        /** True when the explorer's loaded collection is still the selected one (issue #105). */
+        private fun explorerEventIsCurrent(): Boolean {
+            val stamp = (collectionExplorer.state.value as? CollectionExplorerState.Active)?.collectionId
+            return stamp == selectedCollectionHolder.selectedCollectionId.value
         }
 
         /**
