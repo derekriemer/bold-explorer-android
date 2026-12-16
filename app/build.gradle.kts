@@ -8,6 +8,20 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Release/beta builds report the git tag (or tag-commits-hash) instead of a hand-bumped constant.
+// Falls back to the static default when git or tags are unavailable (e.g. source tarball builds).
+fun gitOutput(vararg args: String): String? =
+    runCatching {
+        providers.exec {
+            commandLine("git", *args)
+            workingDir = rootProject.projectDir
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().ifEmpty { null }
+    }.getOrNull()
+
+val gitVersionName: String? = gitOutput("describe", "--tags", "--always", "--dirty")?.removePrefix("v")
+val gitVersionCode: Int? = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()?.takeIf { it > 0 }
+
 android {
     namespace = "com.boldexplorer"
     compileSdk = 35
@@ -106,6 +120,11 @@ detekt {
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
+        // Debug builds keep the static version; builtAt identifies them well enough.
+        if (variant.buildType != "debug") {
+            gitVersionName?.let { v -> variant.outputs.forEach { it.versionName.set(v) } }
+            gitVersionCode?.let { c -> variant.outputs.forEach { it.versionCode.set(c) } }
+        }
         variant.sources.java?.addStaticSourceDirectory(
             "build/generated/sqldelight/code/BoldExplorerDatabase/${variant.name}",
         )
