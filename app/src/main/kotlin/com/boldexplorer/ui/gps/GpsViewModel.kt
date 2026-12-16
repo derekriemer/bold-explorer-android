@@ -987,6 +987,26 @@ class GpsViewModel
                     // collection is loaded its state is Idle and onLocationUpdate is a no-op.
                     val travelHeadingDeg = sample.heading?.takeIf { (sample.speed ?: 0.0) >= MIN_TRAVEL_HEADING_SPEED_MPS }
                     announceCollectionEvent(collectionExplorer.onLocationUpdate(LatLng(sample.lat, sample.lon), travelHeadingDeg))
+                    collectionExplorer.lastProximityEvaluation?.let { eval ->
+                        // #99: one entry per fix so a silent stretch can be attributed to
+                        // already-announced / out-of-range / not-evaluated, not guessed at.
+                        viewModelScope.launch {
+                            audioEventLog.append(
+                                AudioLogEntry(
+                                    timestampMs = sample.timestamp,
+                                    kind = AudioLogEntry.Kind.DETECTION_STATE,
+                                    trigger = "NearbyCheck",
+                                    inputs =
+                                        "candidates=${eval.candidates}, inRange=${eval.inRange}" +
+                                            ", announced=${eval.announcedCount}, nearest=${eval.nearestM?.toInt()}m" +
+                                            ", nearestUnannounced=${eval.nearestUnannouncedM?.toInt()}m" +
+                                            ", gate=${eval.gateM.toInt()}m, hasTarget=${eval.hasTarget}",
+                                    outputs = "",
+                                    played = eval.disposition,
+                                ),
+                            )
+                        }
+                    }
                     maybeRecordTrackPoint(sample)
                 }
             }

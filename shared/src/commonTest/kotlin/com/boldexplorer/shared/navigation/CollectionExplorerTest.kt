@@ -335,6 +335,33 @@ class CollectionExplorerTest {
     }
 
     @Test
+    fun proximityEvaluation_explainsFireThenAlreadyAnnouncedThenOutOfRange() {
+        val explorer = CollectionExplorer()
+        val farTarget = point(1, "Far", lat = 0.005, lon = 0.0)
+        val nearby = point(2, "Near", lat = 0.0001, lon = 0.0)
+        explorer.load(listOf(farTarget, nearby), autoAdvance = false)
+        explorer.selectTarget(farTarget)
+
+        explorer.onLocationUpdate(home)
+        assertTrue(explorer.lastProximityEvaluation!!.disposition.startsWith("fire:"))
+
+        explorer.onLocationUpdate(home)
+        val repeat = explorer.lastProximityEvaluation!!
+        assertEquals("bail:already_announced_1", repeat.disposition)
+        assertEquals(1, repeat.inRange)
+
+        explorer.onLocationUpdate(LatLng(0.002, 0.0))
+        assertTrue(explorer.lastProximityEvaluation!!.disposition.startsWith("bail:out_of_range_"))
+    }
+
+    @Test
+    fun proximityEvaluation_nullWhenIdle() {
+        val explorer = CollectionExplorer()
+        explorer.onLocationUpdate(home)
+        assertNull(explorer.lastProximityEvaluation)
+    }
+
+    @Test
     fun nearbyPoint_firesWithNoTargetSelected_autoAdvanceOff() {
         val explorer = CollectionExplorer()
         val far = point(1, "Far", lat = 0.005, lon = 0.0)
