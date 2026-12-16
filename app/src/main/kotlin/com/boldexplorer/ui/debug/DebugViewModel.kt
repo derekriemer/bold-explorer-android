@@ -12,11 +12,13 @@ import com.boldexplorer.audio.ShadowMatchSnapshot
 import com.boldexplorer.compass.SensorCompassProvider
 import com.boldexplorer.gpx.GpxFileWriter
 import com.boldexplorer.location.AccuracyHapticMonitor
+import com.boldexplorer.location.GnssStatusMonitor
 import com.boldexplorer.location.LocationDegradationController
 import com.boldexplorer.location.LocationProviderRouter
 import com.boldexplorer.location.RawFixEvent
 import com.boldexplorer.shared.audio.AudioCueScheduler
 import com.boldexplorer.shared.gpx.GpxExporter
+import com.boldexplorer.shared.location.GnssDiagnostics
 import com.boldexplorer.shared.model.HeadingReading
 import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.repository.WaypointRepository
@@ -48,6 +50,7 @@ class DebugViewModel
         private val audioEventLog: EventLog,
         private val shadowMatchMonitor: ShadowMatchMonitor,
         private val hapticMonitor: AccuracyHapticMonitor,
+        private val gnssStatusMonitor: GnssStatusMonitor,
     ) : ViewModel() {
         val location: StateFlow<LocationSample?> =
             locationRouter.locationFlow
@@ -66,6 +69,9 @@ class DebugViewModel
 
         /** Raw-fix telemetry (issue #23) — updates on every fix, accepted or accuracy-gate-dropped. */
         val lastRawFix: StateFlow<RawFixEvent?> = locationRouter.lastRawFix
+
+        /** Satellite counts and C/N0 for multipath triage (issue #130). */
+        val gnssDiagnostics: StateFlow<GnssDiagnostics?> = gnssStatusMonitor.diagnostics
 
         /** App-scoped so it keeps buzzing on whichever screen is open, not just this one. */
         val accuracyHapticsEnabled: StateFlow<Boolean> = hapticMonitor.enabled
