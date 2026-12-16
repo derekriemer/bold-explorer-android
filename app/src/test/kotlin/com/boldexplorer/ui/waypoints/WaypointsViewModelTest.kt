@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -24,9 +26,13 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
-private class FakeLocationProvider : LocationProvider {
-    override val locationFlow: Flow<LocationSample> = emptyFlow()
+private class FakeLocationProvider(
+    sample: LocationSample? = null,
+) : LocationProvider {
+    override val locationFlow: Flow<LocationSample> = sample?.let { flowOf(it) } ?: emptyFlow()
 }
 
 private class FakeSettingsRepository : SettingsRepository {
@@ -85,5 +91,46 @@ class WaypointsViewModelTest {
                 trails.map { it.name },
                 "the attach-to-trail picker must only offer trails from the selected collection",
             )
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun fixPoint_requiresConfirmationBeforeOverwriting() =
+        runTest {
+            val db = createTestDatabase()
+            val collections = CollectionRepositoryImpl(db)
+            val waypointRepo = WaypointRepositoryImpl(db)
+            val collectionId = collections.create("Home", null)
+            val wpId = waypointRepo.create(collectionId, "Door", 10.0, 20.0, null, null, false)
+
+            val viewModel =
+                WaypointsViewModel(
+                    waypointRepo = waypointRepo,
+                    collectionRepo = collections,
+                    targetingStateHolder = TargetingStateHolder(),
+                    selectedCollectionHolder = SelectedCollectionHolder(),
+                    settingsRepo = FakeSettingsRepository(),
+                    locationProvider = FakeLocationProvider(LocationSample(lat = 10.001, lon = 20.0, timestamp = 0L)),
+                )
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.waypoints.collect {} }
+            testScheduler.advanceUntilIdle()
+
+            viewModel.requestFixPoint(wpId)
+            testScheduler.advanceUntilIdle()
+
+            val proposal = assertNotNull(viewModel.fixPointProposal.value)
+            assertEquals(10.0, waypointRepo.getById(wpId)!!.lat, "nothing is written before confirmation")
+            assertTrue(proposal.distanceM > 100.0)
+
+            viewModel.cancelFixPoint()
+            testScheduler.advanceUntilIdle()
+            assertEquals(10.0, waypointRepo.getById(wpId)!!.lat, "cancel must leave coordinates untouched")
+
+            viewModel.requestFixPoint(wpId)
+            testScheduler.advanceUntilIdle()
+            viewModel.confirmFixPoint()
+            testScheduler.advanceUntilIdle()
+            assertEquals(10.001, waypointRepo.getById(wpId)!!.lat)
+            collector.cancel()
         }
 }
