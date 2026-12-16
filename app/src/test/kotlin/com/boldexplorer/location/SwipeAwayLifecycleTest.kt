@@ -2,6 +2,8 @@ package com.boldexplorer.location
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -111,5 +113,21 @@ class SwipeAwayLifecycleTest {
             fixes.value = fix(true)
             advanceTimeBy(1_000)
             assertEquals(1, pulses.size)
+        }
+
+    @Test
+    fun endAllSessions_emitsEndedModesForUiTeardown() =
+        runTest {
+            val session = GpsBackgroundSession(FakePlayback(), LocationSubscriberRegistry())
+            val received = mutableListOf<SessionsEnded>()
+            val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { session.sessionsEnded.collect { received += it } }
+            session.setModeActive(GpsBackgroundMode.AutoRecord, true)
+            session.startAlignment(inputs())
+            session.endAllSessions()
+            assertEquals(setOf(GpsBackgroundMode.AutoRecord), received.single().modes)
+            assertTrue(received.single().alignmentWasActive)
+            session.endAllSessions() // idle: nothing to tear down, no event
+            assertEquals(1, received.size)
+            job.cancel()
         }
 }

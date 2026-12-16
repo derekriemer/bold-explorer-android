@@ -4,8 +4,11 @@ import com.boldexplorer.audio.AudioCuePlayer
 import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.navigation.SmoothedHeading
 import com.boldexplorer.shared.navigation.TrailGuidanceState
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +28,12 @@ data class GpsBackgroundSessionState(
     val needsForegroundService: Boolean
         get() = activeModes.isNotEmpty()
 }
+
+/** What [GpsBackgroundSession.endAllSessions] ended, so owners of UI-side state can tear it down. */
+data class SessionsEnded(
+    val modes: Set<GpsBackgroundMode>,
+    val alignmentWasActive: Boolean,
+)
 
 /** Seam over [AudioCuePlayer] so session lifecycle is testable on the JVM. */
 internal interface BeaconPlayback {
@@ -81,6 +90,11 @@ class GpsBackgroundSession internal constructor(
         private val _state = MutableStateFlow(GpsBackgroundSessionState())
         val state: StateFlow<GpsBackgroundSessionState> = _state.asStateFlow()
 
+        private val _sessionsEnded = MutableSharedFlow<SessionsEnded>(extraBufferCapacity = 4)
+
+        /** Emitted by [endAllSessions] so the ViewModel can stop its recorder, follower and explorer. */
+        val sessionsEnded: SharedFlow<SessionsEnded> = _sessionsEnded.asSharedFlow()
+
         private var beaconInputs: BeaconAudioInputs? = null
         private var alignmentActive = false
 
@@ -127,10 +141,12 @@ class GpsBackgroundSession internal constructor(
          * alignment audio, and revokes every location subscriber so debug outputs stop too.
          */
         fun endAllSessions() {
+            val ended = SessionsEnded(_state.value.activeModes, alignmentActive)
             alignmentActive = false
             _state.value = _state.value.copy(activeModes = emptySet())
             stopBeaconPlayback(force = true)
             subscribers.releaseAll()
+            if (ended.modes.isNotEmpty() || ended.alignmentWasActive) _sessionsEnded.tryEmit(ended)
         }
 
         fun onServiceStarted() {

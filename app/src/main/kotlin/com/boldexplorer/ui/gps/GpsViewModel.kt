@@ -927,6 +927,18 @@ class GpsViewModel
         // ── Init ──────────────────────────────────────────────────────────────────────
 
         init {
+            // The notification Stop action and removal from recents end sessions outside the UI.
+            // Tear down our own recorder, follower, explorer and audio so the UI cannot keep
+            // claiming a session that no longer exists (#54).
+            viewModelScope.launch {
+                backgroundSession.sessionsEnded.collect { ended ->
+                    if (GpsBackgroundMode.AutoRecord in ended.modes) stopAutoRecord()
+                    if (GpsBackgroundMode.TrailFollow in ended.modes) stopFollowTrail()
+                    if (GpsBackgroundMode.CollectionFollow in ended.modes) clearCollectionTarget()
+                    if (GpsBackgroundMode.BeaconNavigation in ended.modes) stopNavigation()
+                    if (ended.alignmentWasActive) stopAlignment()
+                }
+            }
             // Feed GPS fixes to the compass so it can compute magnetic declination.
             viewModelScope.launch {
                 location.filterNotNull().collect { s ->

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
+import android.graphics.drawable.Icon
 import android.os.IBinder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -45,6 +47,9 @@ class LocationForegroundService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var locationJob: Job? = null
     private var stateJob: Job? = null
+
+    @Volatile
+    private var tracking = false
 
     override fun onCreate() {
         super.onCreate()
@@ -86,12 +91,15 @@ class LocationForegroundService : Service() {
     }
 
     private fun endEverything() {
-        backgroundSession.endAllSessions()
+        // Stop observing state first: otherwise a collector already dispatched by endAllSessions()
+        // can re-post the ongoing notification after it was removed, leaving an undismissable one.
         stopTracking()
+        backgroundSession.endAllSessions()
         stopSelf()
     }
 
     private fun startTracking() {
+        tracking = true
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -119,12 +127,20 @@ class LocationForegroundService : Service() {
                 backgroundSession.state
                     .map { it.activeModes }
                     .distinctUntilChanged()
-                    .onEach { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification()) }
-                    .launchIn(scope)
+                    .onEach {
+                        // Serialised with stopTracking() on the main thread and re-checked, so a late
+                        // emission cannot resurrect the notification.
+                        withContext(Dispatchers.Main.immediate) {
+                            if (tracking) {
+                                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+                            }
+                        }
+                    }.launchIn(scope)
         }
     }
 
     private fun stopTracking() {
+        tracking = false
         locationProvider.setBackgroundMode(false)
         locationJob?.cancel()
         locationJob = null
@@ -133,6 +149,7 @@ class LocationForegroundService : Service() {
         subscribers.release(SUBSCRIBER_ID)
         backgroundSession.onServiceStopped()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     }
 
     override fun onDestroy() {
@@ -170,7 +187,11 @@ class LocationForegroundService : Service() {
             .setContentText(describeModes(backgroundSession.state.value.activeModes))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stopIntent).build())
+            .addAction(Notification.Action.Builder(
+                    Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+                    "Stop",
+                    stopIntent,
+                ).build())
             .build()
     }
 
