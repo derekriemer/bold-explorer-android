@@ -10,6 +10,7 @@ import com.boldexplorer.gpx.GpxParser
 import com.boldexplorer.shared.geo.LatLng
 import com.boldexplorer.shared.geo.haversineDistanceMeters
 import com.boldexplorer.shared.gpx.GpxExporter
+import com.boldexplorer.shared.gpx.GpxFilename
 import com.boldexplorer.shared.gpx.GpxTrail
 import com.boldexplorer.shared.location.LocationProvider
 import com.boldexplorer.shared.model.Trail
@@ -201,7 +202,7 @@ class CollectionsViewModel
                     collectionRepo.trailsForCollection(collectionId).map { trail ->
                         GpxTrail(trail.name, trailRepo.waypointsForTrail(trail.id))
                     }
-                val filename = "collection-${collection.id}.gpx"
+                val filename = GpxFilename.forName(collection.name, "collection-${collection.id}")
                 val gpx = GpxExporter.exportCollection(collection.name, waypoints, trails)
                 GpxFileWriter
                     .writeToDownloads(context, filename, gpx)
