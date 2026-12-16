@@ -63,7 +63,7 @@ class WaypointsViewModelTest {
             trailRepo.create(homeId, "Driveway", null)
             trailRepo.create(lakeId, "Lake Loop Trail", null)
 
-            val selectedCollectionHolder = SelectedCollectionHolder()
+            val selectedCollectionHolder = SelectedCollectionHolder(com.boldexplorer.location.InMemorySelectedCollectionStore())
             selectedCollectionHolder.select(lakeId)
 
             val viewModel =
