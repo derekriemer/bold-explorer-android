@@ -74,11 +74,14 @@ class TrackPointGate(
         from: LatLng? = null,
         timestampMs: Long? = null,
         accuracyM: Double? = null,
+        seedRecorded: Boolean = true,
     ) {
         believed = from
         believedAtMs = timestampMs
         believedAccuracyM = accuracyM
-        lastRecorded = from
+        // With [seedRecorded] false the seed is only a plausibility reference: the first believable
+        // fix is recorded immediately, so the trail starts where the walker pressed Record.
+        lastRecorded = if (seedRecorded) from else null
     }
 
     fun stop() {
