@@ -112,7 +112,12 @@ class AnnotationCueProducer(
         alongTrackM: Double,
         speedMps: Double?,
         units: Units,
+        matchState: MatchState,
     ): List<String> {
+        // Only a Matched fix carries live along-track evidence: confirmedAlongM stays frozen through
+        // Uncertain/Lost/Unconfirmed, so consuming an annotation from it would announce from stale
+        // progress and burn the mark that onReacquired() should speak, hedged (#90).
+        if (matchState != MatchState.Matched) return emptyList()
         val leadM =
             ((speedMps ?: 0.0) * NavigationPolicy.ANNOTATION_LEAD_SECONDS)
                 .coerceIn(NavigationPolicy.ANNOTATION_LEAD_MIN_M, NavigationPolicy.ANNOTATION_LEAD_MAX_M)

@@ -1750,7 +1750,7 @@ class GpsViewModel
 
             val alongTrackM = match.confirmedAlongM
             if (alongTrackM != null && session != null) {
-                cues.annotation.onFix(alongTrackM, session.speedMps, units).forEach { text ->
+                cues.annotation.onFix(alongTrackM, session.speedMps, units, match.state).forEach { text ->
                     announce(
                         text,
                         kind = OutputKind.ANNOTATION_PASSED,
