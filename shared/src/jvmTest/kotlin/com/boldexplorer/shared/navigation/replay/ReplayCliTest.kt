@@ -63,7 +63,7 @@ class ReplayCliTest {
     }
 
     @Test
-    fun readsRawFixesFromTheAudioLogAndIgnoresEverythingElse() {
+    fun readsRawFixesFromTheEventLogAndIgnoresEverythingElse() {
         val log =
             tempFile(
                 "walk",

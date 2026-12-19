@@ -25,14 +25,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The append-only half of [AudioEventLog].
+ * The append-only half of [EventLog].
  *
- * Exists so writers can be tested without an Android `Context`. [AudioEventLog] owns a file and a
+ * Exists so writers can be tested without an Android `Context`. [EventLog] owns a file and a
  * coroutine scope; a caller that only appends should not have to stand either of those up to prove
  * which entries it writes.
  */
-interface AudioLogSink {
-    fun append(entry: AudioLogEntry)
+interface LogSink {
+    fun append(entry: LogEntry)
 }
 
 /**
@@ -46,17 +46,17 @@ interface AudioLogSink {
  * is updated immediately on the calling coroutine before the disk write starts.
  */
 @Singleton
-class AudioEventLog
+class EventLog
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-    ) : AudioLogSink {
+    ) : LogSink {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val fileMutex = Mutex()
         private val logFile: File get() = File(context.filesDir, "audio_log.jsonl")
 
-        private val _entries = MutableStateFlow<List<AudioLogEntry>>(emptyList())
-        val entries: StateFlow<List<AudioLogEntry>> = _entries.asStateFlow()
+        private val _entries = MutableStateFlow<List<LogEntry>>(emptyList())
+        val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
 
         init {
             // Sequenced in one coroutine, restore before append: appending first would risk the
@@ -69,7 +69,7 @@ class AudioEventLog
                         // reading, rather than materializing every line before taking the tail.
                         _entries.value =
                             logFile.useLines { lines ->
-                                AudioLogCodec.restoreRecent(lines, MAX_IN_MEMORY_ENTRIES)
+                                LogCodec.restoreRecent(lines, MAX_IN_MEMORY_ENTRIES)
                             }
                     }
                 }
@@ -85,7 +85,7 @@ class AudioEventLog
          * the log right before a walk, without also restarting the process, used to get a session
          * with no marker at all -- exactly the field-motivated scenario this feature exists for.
          */
-        private fun buildInfoEntry(trigger: String): AudioLogEntry {
+        private fun buildInfoEntry(trigger: String): LogEntry {
             // Local wall-clock time (so it reads naturally against memory of when the build was
             // made) with an explicit numeric offset (so it never gets misread as UTC, or as some
             // other device's local time, the way a bare "yyyy-MM-dd HH:mm:ss" would) -- see
@@ -95,9 +95,9 @@ class AudioEventLog
             val builtAt =
                 SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
                     .format(Date(BuildConfig.BUILD_TIMESTAMP_MS))
-            return AudioLogEntry(
+            return LogEntry(
                 timestampMs = System.currentTimeMillis(),
-                kind = AudioLogEntry.Kind.BUILD_INFO,
+                kind = LogEntry.Kind.BUILD_INFO,
                 trigger = trigger,
                 inputs = "",
                 outputs =
@@ -107,7 +107,7 @@ class AudioEventLog
             )
         }
 
-        override fun append(entry: AudioLogEntry) {
+        override fun append(entry: LogEntry) {
             // Bounded, because this list is only what the Debug screen renders — the file is the
             // record. It used to grow without limit while `append` rebuilt it whole: after an hour
             // of following at 1 Hz that is ~10k entries copied per fix, garbage that grows with the
@@ -170,11 +170,11 @@ class AudioEventLog
 
         // ── Serialization ─────────────────────────────────────────────────────────
         //
-        // Lives in AudioLogCodec so it can be unit-tested without a Context. Note that the reader
+        // Lives in LogCodec so it can be unit-tested without a Context. Note that the reader
         // now restores `extra`, which it previously dropped — the Debug screen used to show less
         // after a restart than the file actually held.
 
-        private fun formatLine(e: AudioLogEntry): String = AudioLogCodec.format(e)
+        private fun formatLine(e: LogEntry): String = LogCodec.format(e)
     }
 
 /**

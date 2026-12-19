@@ -4,10 +4,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class AudioLogHistoryTest {
+class LogHistoryTest {
     private fun line(timestamp: Long) =
-        AudioLogCodec.format(
-            AudioLogEntry(timestamp, AudioLogEntry.Kind.USER_MARKER, "synthetic", "", "", ""),
+        LogCodec.format(
+            LogEntry(timestamp, LogEntry.Kind.USER_MARKER, "synthetic", "", "", ""),
         )
 
     @Test
@@ -21,7 +21,7 @@ class AudioLogHistoryTest {
                 }
             }
 
-        val restored = AudioLogCodec.restoreRecent(history, maxEntries = 3)
+        val restored = LogCodec.restoreRecent(history, maxEntries = 3)
 
         assertEquals(20_000, consumed)
         assertEquals(listOf(19_999L, 19_998L, 19_997L), restored.map { it.timestampMs })
@@ -40,14 +40,14 @@ class AudioLogHistoryTest {
                 "truncated tail",
             )
 
-        val restored = AudioLogCodec.restoreRecent(history, maxEntries = 2)
+        val restored = LogCodec.restoreRecent(history, maxEntries = 2)
 
         assertEquals(listOf(4L, 2L), restored.map { it.timestampMs })
     }
 
     @Test
     fun emptyOrEntirelyUnreadableLogsRestoreAnEmptyWindow() {
-        assertTrue(AudioLogCodec.restoreRecent(emptySequence(), maxEntries = 2).isEmpty())
-        assertTrue(AudioLogCodec.restoreRecent(sequenceOf("", "bad"), maxEntries = 2).isEmpty())
+        assertTrue(LogCodec.restoreRecent(emptySequence(), maxEntries = 2).isEmpty())
+        assertTrue(LogCodec.restoreRecent(sequenceOf("", "bad"), maxEntries = 2).isEmpty())
     }
 }
