@@ -79,6 +79,7 @@ fun WaypointsScreen(
     val collectionFilter by viewModel.collectionFilter.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val fixPointProposal by viewModel.fixPointProposal.collectAsStateWithLifecycle()
 
     var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -214,7 +215,7 @@ fun WaypointsScreen(
                         onAttach = { attachTarget = item.waypoint },
                         onDetach = { detachTarget = item.waypoint },
                         onAddToCollection = { collectionTarget = item.waypoint },
-                        onFixPoint = { viewModel.fixPoint(item.waypoint.id) },
+                        onFixPoint = { viewModel.requestFixPoint(item.waypoint.id) },
                         onSetTarget = { viewModel.setAsTarget(item.waypoint.id) },
                         onMoveCollection = { moveTarget = item.waypoint },
                     )
@@ -249,6 +250,24 @@ fun WaypointsScreen(
                 editTarget = null
             },
             onDismiss = { editTarget = null },
+        )
+    }
+
+    // ── Fix point confirm ─────────────────────────────────────────────────────────
+    fixPointProposal?.let { p ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelFixPoint,
+            title = { Text("Replace coordinates?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Move \"${p.name}\" ${BearingComputer.formatDistance(p.distanceM, settings.units)} to your current position?")
+                    Text("Old: ${"%.5f".format(p.oldPosition.lat)}, ${"%.5f".format(p.oldPosition.lon)}")
+                    Text("New: ${"%.5f".format(p.newPosition.lat)}, ${"%.5f".format(p.newPosition.lon)}")
+                    Text("The old coordinates cannot be recovered.")
+                }
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmFixPoint) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelFixPoint) { Text("Cancel") } },
         )
     }
 
