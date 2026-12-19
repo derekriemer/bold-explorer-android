@@ -23,19 +23,19 @@ internal data class AudioOutputLease(
  */
 @Singleton
 class CueOutputLifecycle internal constructor(
-    private val audioLog: AudioLogSink,
+    private val audioLog: LogSink,
     private val nowMs: () -> Long,
 ) {
     @Inject
     constructor(
-        audioLog: AudioLogSink,
+        audioLog: LogSink,
     ) : this(audioLog, System::currentTimeMillis)
 
     internal fun sessionStarted() {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = "session",
                 inputs = "action=session_start",
                 outputs = "state=SESSION_STARTED",
@@ -46,9 +46,9 @@ class CueOutputLifecycle internal constructor(
 
     internal fun sessionEnded(reason: String) {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = "session",
                 inputs = "action=session_end",
                 outputs = "state=SESSION_ENDED, reason=$reason",
@@ -63,9 +63,9 @@ class CueOutputLifecycle internal constructor(
     ): AudioOutputLease {
         val startedAt = nowMs()
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = startedAt,
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = reason,
                 inputs = outputInputs(warmupBudgetMs),
                 outputs = "state=TRACK_OPENED",
@@ -81,9 +81,9 @@ class CueOutputLifecycle internal constructor(
     ) {
         val stoppedAt = nowMs()
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = stoppedAt,
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = reason,
                 inputs = "action=track_close",
                 outputs = "state=TRACK_CLOSED, activeMs=${(stoppedAt - lease.startedAtMs).coerceAtLeast(0L)}",
@@ -94,9 +94,9 @@ class CueOutputLifecycle internal constructor(
 
     internal fun trackPaused(reason: String) {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = reason,
                 inputs = "action=track_pause",
                 outputs = "state=TRACK_PAUSED",
@@ -111,9 +111,9 @@ class CueOutputLifecycle internal constructor(
         outcome: String,
     ) {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = cue,
                 inputs = "action=cue_play, cadence=$cadence",
                 outputs = "state=CUE_OUTCOME, outcome=$outcome",
@@ -127,9 +127,9 @@ class CueOutputLifecycle internal constructor(
         reason: String,
     ) {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_OUTPUT,
+                kind = LogEntry.Kind.AUDIO_OUTPUT,
                 trigger = cue,
                 inputs = "action=track_open_attempt",
                 outputs = "state=UNAVAILABLE, reason=$reason",

@@ -8,8 +8,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import com.boldexplorer.audio.AudioEventLog
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.EventLog
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.shared.geo.LatLng
 import com.boldexplorer.shared.geo.haversineDistanceMeters
 import com.boldexplorer.shared.location.AccuracyGate
@@ -47,7 +47,7 @@ class GnssLocationProviderImpl
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
     ) : LocationProvider {
         private val locationManager = context.getSystemService(LocationManager::class.java)
         private val _backgroundMode = MutableStateFlow(false)
@@ -156,9 +156,9 @@ class GnssLocationProviderImpl
                 )
             if (!accepted) {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = System.currentTimeMillis(),
-                        kind = AudioLogEntry.Kind.DETECTION_STATE,
+                        kind = LogEntry.Kind.DETECTION_STATE,
                         trigger = "GpsFixRejected",
                         inputs = "accuracy=${"%.1f".format(accuracyM)}m, provider=gnss",
                         outputs = "consecutiveDiscards=$consecutiveDiscards",

@@ -56,7 +56,7 @@ data class OutputEvent(
     val category: OutputCategory,
     val origin: OutputOrigin,
     val speech: String?,
-    // Debug-only payload, mapped onto AudioLogEntry.extra by OutputRouter. Kept as the existing
+    // Debug-only payload, mapped onto LogEntry.extra by OutputRouter. Kept as the existing
     // Map<String, Any?> convention already used in production for this exact purpose rather than
     // inventing a typed hierarchy for a debug sink (see issue #22).
     val context: Map<String, Any?> = emptyMap(),

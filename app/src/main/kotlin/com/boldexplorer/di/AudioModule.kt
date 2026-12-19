@@ -1,7 +1,7 @@
 package com.boldexplorer.di
 
-import com.boldexplorer.audio.AudioEventLog
-import com.boldexplorer.audio.AudioLogSink
+import com.boldexplorer.audio.EventLog
+import com.boldexplorer.audio.LogSink
 import com.boldexplorer.shared.audio.AudioCueScheduler
 import dagger.Binds
 import dagger.Module
@@ -24,5 +24,5 @@ object AudioModule {
 @InstallIn(SingletonComponent::class)
 abstract class AudioBindingsModule {
     @Binds
-    abstract fun bindAudioLogSink(impl: AudioEventLog): AudioLogSink
+    abstract fun bindLogSink(impl: EventLog): LogSink
 }

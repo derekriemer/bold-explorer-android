@@ -142,13 +142,13 @@ private class AndroidAudioFocusBackend(
 @Singleton
 class AudioFocusController internal constructor(
     private val backend: AudioFocusBackend,
-    private val audioLog: AudioLogSink,
+    private val audioLog: LogSink,
     private val nowMs: () -> Long,
 ) {
     @Inject
     constructor(
         @ApplicationContext context: Context,
-        audioLog: AudioLogSink,
+        audioLog: LogSink,
     ) : this(AndroidAudioFocusBackend(context), audioLog, System::currentTimeMillis)
 
     private val stateLock = Any()
@@ -208,9 +208,9 @@ class AudioFocusController internal constructor(
             runCatching { backend.requestTransientMayDuck(::handleFocusChange) }
                 .getOrDefault(AudioFocusRequestResult.FAILED)
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = startedAt,
-                kind = AudioLogEntry.Kind.AUDIO_FOCUS,
+                kind = LogEntry.Kind.AUDIO_FOCUS,
                 trigger = cue,
                 inputs = focusInputs("request"),
                 outputs = "result=${result.name}",
@@ -303,9 +303,9 @@ class AudioFocusController internal constructor(
         outputs: String,
     ) {
         audioLog.append(
-            AudioLogEntry(
+            LogEntry(
                 timestampMs = nowMs(),
-                kind = AudioLogEntry.Kind.AUDIO_FOCUS,
+                kind = LogEntry.Kind.AUDIO_FOCUS,
                 trigger = cue,
                 inputs = focusInputs("abandon"),
                 outputs = outputs,

@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.audio.spanAnnouncement
 import com.boldexplorer.audio.spanButtonLabel
 import com.boldexplorer.audio.spanElapsedText
@@ -495,7 +495,7 @@ private fun SpanLabelDialog(
 
 @Composable
 private fun MarkerNoteDialog(
-    recentEntries: List<AudioLogEntry>,
+    recentEntries: List<LogEntry>,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
