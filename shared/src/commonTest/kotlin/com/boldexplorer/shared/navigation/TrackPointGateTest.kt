@@ -143,4 +143,22 @@ class TrackPointGateTest {
         // A new session cannot be judged against the previous one's last position.
         assertIs<TrackPointDecision.Record>(g.consider(north(9000.0), timestampMs = 11_000L, accuracyM = 5.0))
     }
+
+    @Test
+    fun unseededStartRecordsTheTrailheadImmediately() {
+        val g = gate()
+        g.start(north(0.0), timestampMs = 0L, accuracyM = 5.0, seedRecorded = false)
+
+        // The same fix the session was seeded with is the trailhead, not "too close".
+        assertIs<TrackPointDecision.Record>(g.consider(north(0.0), timestampMs = 1_000L, accuracyM = 5.0))
+        assertIs<TrackPointDecision.TooClose>(g.consider(north(2.0), timestampMs = 2_000L, accuracyM = 5.0))
+    }
+
+    @Test
+    fun unseededStartStillRejectsImpossibleFix() {
+        val g = gate()
+        g.start(north(0.0), timestampMs = 0L, accuracyM = 5.0, seedRecorded = false)
+
+        assertIs<TrackPointDecision.Impossible>(g.consider(north(5000.0), timestampMs = 1_000L, accuracyM = 5.0))
+    }
 }

@@ -2134,10 +2134,11 @@ class GpsViewModel
 
             val trailId = recording.trailId
             val name = "Track ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())}"
+            // Count synchronously so a point recorded just before stop() is not dropped by the machine.
+            recordingMachine.addPoint(fromLastRecordedM)
+            val count = (recordingMachine.state.value as? TrailRecordingState.Recording)?.pointCount ?: 0
             viewModelScope.launch {
                 waypointRepo.createTrackPoint(trailId, name, sample.lat, sample.lon, sample.altitude)
-                recordingMachine.addPoint(fromLastRecordedM)
-                val count = (recordingMachine.state.value as? TrailRecordingState.Recording)?.pointCount ?: 0
                 if (count % AUTO_RECORD_TTS_INTERVAL == 0) {
                     // Previously called spokenGuidancePlayer.speak() directly, bypassing the live
                     // region + audio log entirely — now routed through announce() (issue #11).
@@ -2266,7 +2267,12 @@ class GpsViewModel
                 from = location.value?.let { LatLng(it.lat, it.lon) },
                 timestampMs = location.value?.timestamp,
                 accuracyM = location.value?.accuracy,
+                seedRecorded = false,
             )
+            // Drop the trailhead point now rather than after the first AUTO_RECORD_DISTANCE_M of travel.
+            // Same fix-quality gate as every other point; with no fix yet, the first one recorded
+            // is the trailhead.
+            location.value?.let { maybeRecordTrackPoint(it) }
             backgroundSession.setModeActive(GpsBackgroundMode.AutoRecord, true)
             startLocationService() // keep process alive when screen is off
             announce(
@@ -2278,6 +2284,9 @@ class GpsViewModel
         }
 
         fun stopAutoRecord() {
+            // Close the trail at the walker's final position unless a point was just written there
+            // (the gate's spacing rule) or the fix fails the plausibility check.
+            location.value?.let { maybeRecordTrackPoint(it) }
             val count = (recordingMachine.state.value as? TrailRecordingState.Recording)?.pointCount ?: 0
             recordingMachine.stop()
             trackPointGate.stop()
