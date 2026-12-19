@@ -17,6 +17,17 @@ class CollectionExplorerTest {
     private val west = point(3, "West", lat = 0.0, lon = -0.0027)
 
     @Test
+    fun load_stampsStateWithCollectionId_andReloadReplacesIt() {
+        val explorer = CollectionExplorer()
+        explorer.load(listOf(north), autoAdvance = false, collectionId = 7L)
+        assertEquals(7L, (explorer.state.value as CollectionExplorerState.Active).collectionId)
+
+        explorer.stop()
+        explorer.load(listOf(east), autoAdvance = false, collectionId = 8L)
+        assertEquals(8L, (explorer.state.value as CollectionExplorerState.Active).collectionId)
+    }
+
+    @Test
     fun skipTarget_advancesToNextNearestUnvisitedPoint() {
         val explorer = CollectionExplorer()
         explorer.load(listOf(west, east, north), autoAdvance = false)

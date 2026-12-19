@@ -55,6 +55,10 @@ sealed class CollectionExplorerState {
         // visitedIds, which is permanent for the session: this resets on selectTarget/clearTarget
         // so manually re-targeting an already-visited point can still fire a fresh reach event.
         val lastReachedId: Long? = null,
+        // Collection this state was load()-ed for. Lets callers verify at the point of action that
+        // an event still belongs to the currently selected collection (issue #105). Null when the
+        // caller doesn't track collections.
+        val collectionId: Long? = null,
     ) : CollectionExplorerState()
 }
 
@@ -105,6 +109,7 @@ class CollectionExplorer {
     fun load(
         points: List<CollectionPoint>,
         autoAdvance: Boolean = false,
+        collectionId: Long? = null,
     ) {
         if (points.isEmpty()) {
             _state.value = CollectionExplorerState.Idle
@@ -121,6 +126,7 @@ class CollectionExplorer {
                 nearTrailEndM = null, // recomputed on the next GPS fix against the (possibly new) target
                 proximityAnnouncedIds = previous?.proximityAnnouncedIds?.filter { it in byId }?.toSet() ?: emptySet(),
                 lastReachedId = previous?.lastReachedId?.takeIf { it in byId },
+                collectionId = collectionId,
             )
     }
 
