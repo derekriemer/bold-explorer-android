@@ -56,6 +56,7 @@ fun CollectionsScreen(
     val toast by viewModel.toast.collectAsStateWithLifecycle()
     val exportStatus by viewModel.exportStatus.collectAsStateWithLifecycle()
     val pendingRemoval by viewModel.pendingRemoval.collectAsStateWithLifecycle()
+    val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
 
     val importLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -218,6 +219,16 @@ fun CollectionsScreen(
             },
             confirmButton = { TextButton(onClick = viewModel::confirmRemoval) { Text("Remove") } },
             dismissButton = { TextButton(onClick = viewModel::cancelRemoval) { Text("Cancel") } },
+        )
+    }
+
+    pendingImport?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImport,
+            title = { Text("Import GPX?") },
+            text = { Text(pending.message) },
+            confirmButton = { TextButton(onClick = viewModel::confirmImport) { Text("Import") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelImport) { Text("Cancel") } },
         )
     }
 

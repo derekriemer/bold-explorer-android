@@ -8,13 +8,13 @@ import kotlin.test.assertTrue
 /**
  * A span that loses its closing bracket is worse than no span, so the pairing is what these pin.
  *
- * [AudioEventLog] needs a Context, so these exercise [MarkerSpanRecorder] through a recording
+ * [EventLog] needs a Context, so these exercise [MarkerSpanRecorder] through a recording
  * double. That is enough: what matters here is which entries get written and how they pair, not how
  * they reach the disk.
  */
 class MarkerSpanRecorderTest {
-    private val written = mutableListOf<AudioLogEntry>()
-    private val recorder = MarkerSpanRecorder(FakeAudioEventLog(written::add))
+    private val written = mutableListOf<LogEntry>()
+    private val recorder = MarkerSpanRecorder(FakeEventLog(written::add))
 
     private fun starts() = written.filter { it.trigger == MarkerSpanRecorder.TRIGGER_START }
 
@@ -64,11 +64,11 @@ class MarkerSpanRecorderTest {
         // The bug this replaces: the id was a counter on a @Singleton, so it reset to 1 with the
         // process. One exported log from 2026-08-12 held two different spans both called span=1,
         // and a reader pairing by id would have joined one span's start to another's end.
-        val first = MarkerSpanRecorder(FakeAudioEventLog(written::add))
+        val first = MarkerSpanRecorder(FakeEventLog(written::add))
         first.start("before restart", nowMs = 1_000L)
         first.end(nowMs = 2_000L)
         // A fresh instance is exactly what a process restart produces.
-        val second = MarkerSpanRecorder(FakeAudioEventLog(written::add))
+        val second = MarkerSpanRecorder(FakeEventLog(written::add))
         second.start("after restart", nowMs = 900_000L)
         second.end(nowMs = 901_000L)
 

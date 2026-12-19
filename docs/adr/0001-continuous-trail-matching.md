@@ -467,7 +467,7 @@ a strict false-alert reduction as the first draft claimed: it removes the on-lin
 the intended behaviour change, and it should be verified in the field walk rather than assumed.
 
 **S4 — shadow matcher + reacquisition ladder.** `ProgressTracker` runs beside the existing follower
-on the same fixes, consumed by nobody, logged under a new `AudioLogEntry.Kind.TRAIL_MATCH`.
+on the same fixes, consumed by nobody, logged under a new `LogEntry.Kind.TRAIL_MATCH`.
 
 The ladder is the substance of this step, and it ships in shadow mode specifically so its constants
 can be tuned against field data before anything depends on them:
@@ -527,7 +527,7 @@ the best-rejected candidate, so we can ask retroactively "would course have pick
 
 **Ship and walk trails.** Add `"v": 2` and
 nest new fields under one key while touching the schema — and note `parseLine`
-(`AudioEventLog.kt:125-138`) silently drops `extra` on read-back, so the Debug screen shows less than
+(`EventLog.kt:125-138`) silently drops `extra` on read-back, so the Debug screen shows less than
 the file after a restart. Verify the ~3600 lines/hour append rate is acceptable before shipping.
 
 **S4c — vertex projections become a distinct answer.** Found by the field walk, and a prerequisite
@@ -591,7 +591,7 @@ Three things this forced that the decision above did not anticipate:
   previous fix's position; a separately-passed direction inverts wrong-way on a reverse follow. S6
   and S7 add follow paths, and none of these is visible outside a field log. `TrailMatcher` in the
   app module dissolved into `FollowSession` as part of this — it was `:shared` navigation logic
-  living in `com.boldexplorer.audio` only because it returned an `AudioLogEntry`.
+  living in `com.boldexplorer.audio` only because it returned an `LogEntry`.
 - **Direction is not only a tie-break.** The chord is measured over the trail *ahead of the user*,
   which is toward increasing along-track only under `Forward`; cross-track's "right of travel" flips
   for the same reason. Both are now derived from the declared direction rather than from whichever
@@ -1239,7 +1239,7 @@ there is not the same as rewriting `GeoMath`), `navigation/TrailPolyline.kt`,
 `NearbyTrailResolver.kt`, `NavModeResolver.kt`, `CollectionExplorer.kt`, `NavigationTargetResolver.kt`.
 
 Android (`app/src/main/kotlin/com/boldexplorer/`): `ui/gps/GpsViewModel.kt` (telemetry, event
-handling, announcement builders), `audio/AudioLogEntry.kt` + `audio/AudioEventLog.kt` (new `Kind`,
+handling, announcement builders), `audio/LogEntry.kt` + `audio/EventLog.kt` (new `Kind`,
 schema version), `audio/AudioCueScheduler.kt` in `:shared` (S8 cadence only).
 
 ## Verification
@@ -1658,7 +1658,7 @@ of once.
 ### Decision
 
 1. **Delete the progress earcon — done, 2026-08-17.** Removed `AudioCueEvent.Progress`,
-   `AudioCueScheduler.emitProgress`, `AudioEngine.playProgress`, `AudioLogEntry.Kind.PROGRESS`, the
+   `AudioCueScheduler.emitProgress`, `AudioEngine.playProgress`, `LogEntry.Kind.PROGRESS`, the
    `earcon` field of `ProgressCue`/`ProgressCueProducer`, and the now-dead
    `AudioCueConfig.progressEarconEnabled` flag and `PROGRESS_EARCON_INTERVAL_MS` constant along with
    it — the flag exists nowhere to read once the emitter it gated is gone. Progress *speech* ("a
