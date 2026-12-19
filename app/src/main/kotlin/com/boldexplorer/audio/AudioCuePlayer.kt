@@ -51,7 +51,7 @@ private const val FREQUENT_MODE_EXIT_GRACE_MS = 5_000L
  * cue source (`frequentCuesActive`) is active. See the design note on #114/#108 for the full
  * rationale — this replaced a strictly per-cue-scoped track/lease pair.
  *
- * Every dispatched event is appended to [AudioEventLog] for post-session debugging.
+ * Every dispatched event is appended to [EventLog] for post-session debugging.
  */
 @Singleton
 class AudioCuePlayer
@@ -63,7 +63,7 @@ class AudioCuePlayer
         private val scheduler: AudioCueScheduler,
         private val settingsRepo: SettingsRepository,
         private val appForegroundState: AppForegroundState,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private var playerJob: Job? = null
@@ -216,9 +216,9 @@ class AudioCuePlayer
                                 }
                             }
                         audioEventLog.append(
-                            AudioLogEntry(
+                            LogEntry(
                                 timestampMs = nowMs,
-                                kind = AudioLogEntry.Kind.DIRECTIONAL_BEACON,
+                                kind = LogEntry.Kind.DIRECTIONAL_BEACON,
                                 trigger = "5s timer",
                                 inputs =
                                     cueInputs(
@@ -273,9 +273,9 @@ class AudioCuePlayer
                     }
                     scope.launch {
                         audioEventLog.append(
-                            AudioLogEntry(
+                            LogEntry(
                                 timestampMs = nowMs,
-                                kind = AudioLogEntry.Kind.ALIGNMENT_PING,
+                                kind = LogEntry.Kind.ALIGNMENT_PING,
                                 trigger = "Alignment ping",
                                 inputs =
                                     cueInputs(
@@ -301,9 +301,9 @@ class AudioCuePlayer
                     }
                     scope.launch {
                         audioEventLog.append(
-                            AudioLogEntry(
+                            LogEntry(
                                 timestampMs = nowMs,
-                                kind = AudioLogEntry.Kind.TRAIL_COMPLETE,
+                                kind = LogEntry.Kind.TRAIL_COMPLETE,
                                 trigger = "Trail complete",
                                 inputs = "",
                                 outputs = "",
@@ -336,9 +336,9 @@ class AudioCuePlayer
                     }
                     scope.launch {
                         audioEventLog.append(
-                            AudioLogEntry(
+                            LogEntry(
                                 timestampMs = nowMs,
-                                kind = AudioLogEntry.Kind.DIRECTIONAL_BEACON,
+                                kind = LogEntry.Kind.DIRECTIONAL_BEACON,
                                 trigger = "WrongVector",
                                 inputs =
                                     cueInputs(

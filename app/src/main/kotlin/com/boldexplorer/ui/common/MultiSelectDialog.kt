@@ -23,6 +23,7 @@ fun MultiSelectItemDialog(
     onConfirm: (Set<Long>) -> Unit,
     onDismiss: () -> Unit,
     emptyMessage: String,
+    confirmLabel: (Int) -> String = { "Add" },
 ) {
     var selected by remember { mutableStateOf(emptySet<Long>()) }
 
@@ -50,7 +51,7 @@ fun MultiSelectItemDialog(
             TextButton(
                 onClick = { onConfirm(selected) },
                 enabled = selected.isNotEmpty(),
-            ) { Text("Add") }
+            ) { Text(confirmLabel(selected.size)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

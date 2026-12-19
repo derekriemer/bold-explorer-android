@@ -6,7 +6,7 @@ import com.boldexplorer.shared.navigation.MatchEvidence
 import com.boldexplorer.shared.navigation.TrailMatch
 
 /**
- * Builds the shadow-mode [AudioLogEntry.Kind.TRAIL_MATCH] record for one GPS fix.
+ * Builds the shadow-mode [LogEntry.Kind.TRAIL_MATCH] record for one GPS fix.
  *
  * ## Why the raw fix is logged too
  *
@@ -31,10 +31,10 @@ fun trailMatchLogEntry(
     sample: LocationSample,
     match: TrailMatch,
     evidence: MatchEvidence,
-): AudioLogEntry =
-    AudioLogEntry(
+): LogEntry =
+    LogEntry(
         timestampMs = sample.timestamp,
-        kind = AudioLogEntry.Kind.TRAIL_MATCH,
+        kind = LogEntry.Kind.TRAIL_MATCH,
         trigger = "gps_fix",
         inputs = "acc=${sample.accuracy?.oneDp() ?: "?"}m spd=${sample.speed?.oneDp() ?: "?"}m/s",
         outputs = "${match.state} along=${match.confirmedAlongM?.oneDp() ?: "?"}m",
@@ -96,14 +96,14 @@ fun trailMatchLogEntry(
     )
 
 /**
- * Reconstructs the fix from a parsed [AudioLogEntry.Kind.TRAIL_MATCH] record.
+ * Reconstructs the fix from a parsed [LogEntry.Kind.TRAIL_MATCH] record.
  *
  * The inverse of the raw-fix half of [trailMatchLogEntry], and the reason it exists: this is what a
  * replay harness calls to feed a recorded walk back through a retuned matcher. Returns `null` for
  * an entry that is not a trail match or is missing a position.
  */
-fun AudioLogEntry.toReplayFix(): LocationSample? {
-    if (kind != AudioLogEntry.Kind.TRAIL_MATCH) return null
+fun LogEntry.toReplayFix(): LocationSample? {
+    if (kind != LogEntry.Kind.TRAIL_MATCH) return null
     val lat = extra["lat"] as? Double ?: return null
     val lon = extra["lon"] as? Double ?: return null
     return LocationSample(

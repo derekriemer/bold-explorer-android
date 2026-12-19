@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.audio.spanAnnouncement
 import com.boldexplorer.audio.spanButtonLabel
 import com.boldexplorer.audio.spanElapsedText
@@ -67,6 +67,7 @@ fun DebugScreen(
     val showSpanDialog by viewModel.showSpanDialog.collectAsStateWithLifecycle()
     val openSpan by viewModel.openSpan.collectAsStateWithLifecycle()
     val lastRawFix by viewModel.lastRawFix.collectAsStateWithLifecycle()
+    val gnssDiagnostics by viewModel.gnssDiagnostics.collectAsStateWithLifecycle()
     val accuracyHapticsEnabled by viewModel.accuracyHapticsEnabled.collectAsStateWithLifecycle()
     val shadowMatchEnabled by viewModel.shadowMatchEnabled.collectAsStateWithLifecycle()
     val shadowMatch by viewModel.shadowMatch.collectAsStateWithLifecycle()
@@ -160,6 +161,7 @@ fun DebugScreen(
                 // freezing distance/bearing reading can be diagnosed live in the field instead of
                 // guessed at afterward from an exported log.
                 RawFixRow(lastRawFix, nowMs)
+                DebugRow("Satellites", gnssDiagnostics?.describe() ?: "No satellite data")
 
                 Spacer(Modifier.height(8.dp))
                 LabeledSwitchRow(
@@ -495,7 +497,7 @@ private fun SpanLabelDialog(
 
 @Composable
 private fun MarkerNoteDialog(
-    recentEntries: List<AudioLogEntry>,
+    recentEntries: List<LogEntry>,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {

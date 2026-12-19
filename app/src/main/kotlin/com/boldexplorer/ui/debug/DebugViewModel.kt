@@ -4,19 +4,21 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.boldexplorer.audio.AudioEngine
-import com.boldexplorer.audio.AudioEventLog
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.EventLog
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.audio.MarkerSpanRecorder
 import com.boldexplorer.audio.ShadowMatchMonitor
 import com.boldexplorer.audio.ShadowMatchSnapshot
 import com.boldexplorer.compass.SensorCompassProvider
 import com.boldexplorer.gpx.GpxFileWriter
 import com.boldexplorer.location.AccuracyHapticMonitor
+import com.boldexplorer.location.GnssStatusMonitor
 import com.boldexplorer.location.LocationDegradationController
 import com.boldexplorer.location.LocationProviderRouter
 import com.boldexplorer.location.RawFixEvent
 import com.boldexplorer.shared.audio.AudioCueScheduler
 import com.boldexplorer.shared.gpx.GpxExporter
+import com.boldexplorer.shared.location.GnssDiagnostics
 import com.boldexplorer.shared.model.HeadingReading
 import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.repository.WaypointRepository
@@ -45,9 +47,10 @@ class DebugViewModel
         private val waypointRepo: WaypointRepository,
         private val audioEngine: AudioEngine,
         private val scheduler: AudioCueScheduler,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
         private val shadowMatchMonitor: ShadowMatchMonitor,
         private val hapticMonitor: AccuracyHapticMonitor,
+        private val gnssStatusMonitor: GnssStatusMonitor,
     ) : ViewModel() {
         val location: StateFlow<LocationSample?> =
             locationRouter.locationFlow
@@ -67,6 +70,9 @@ class DebugViewModel
         /** Raw-fix telemetry (issue #23) — updates on every fix, accepted or accuracy-gate-dropped. */
         val lastRawFix: StateFlow<RawFixEvent?> = locationRouter.lastRawFix
 
+        /** Satellite counts and C/N0 for multipath triage (issue #130). */
+        val gnssDiagnostics: StateFlow<GnssDiagnostics?> = gnssStatusMonitor.diagnostics
+
         /** App-scoped so it keeps buzzing on whichever screen is open, not just this one. */
         val accuracyHapticsEnabled: StateFlow<Boolean> = hapticMonitor.enabled
 
@@ -85,7 +91,7 @@ class DebugViewModel
 
         // ── Audio log ─────────────────────────────────────────────────────────────────
 
-        val logEntries: StateFlow<List<AudioLogEntry>> = audioEventLog.entries
+        val logEntries: StateFlow<List<LogEntry>> = audioEventLog.entries
 
         private val _logStatus = MutableStateFlow<String?>(null)
         val logStatus: StateFlow<String?> = _logStatus.asStateFlow()
@@ -107,9 +113,9 @@ class DebugViewModel
             _pendingMarkerTimestampMs.value = null
             viewModelScope.launch {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = ts,
-                        kind = AudioLogEntry.Kind.USER_MARKER,
+                        kind = LogEntry.Kind.USER_MARKER,
                         trigger = "IMPORTANT button",
                         inputs = "",
                         outputs = "",
@@ -274,9 +280,9 @@ class DebugViewModel
                 accuracyOverrideM = preset.accuracyM,
             )
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = System.currentTimeMillis(),
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = "GpsDegradationArmed",
                     inputs = preset.label,
                     outputs = "bearing=$biasBearingDeg",
@@ -289,9 +295,9 @@ class DebugViewModel
         fun disarmDegradation() {
             degradation.disarm()
             audioEventLog.append(
-                AudioLogEntry(
+                LogEntry(
                     timestampMs = System.currentTimeMillis(),
-                    kind = AudioLogEntry.Kind.USER_MARKER,
+                    kind = LogEntry.Kind.USER_MARKER,
                     trigger = "GpsDegradationDisarmed",
                     inputs = "",
                     outputs = "",

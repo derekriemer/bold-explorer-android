@@ -9,10 +9,10 @@ class AudioFocusControllerTest {
     @Test
     fun rareMode_requestsAndReleasesPerCue() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var nowMs = 1_000L
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.GRANTED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { nowMs }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { nowMs }
 
         val mode = controller.requestForCue(cue = "DirectionalBeacon")
         assertEquals(CueAudioMode.DUCK, mode)
@@ -21,7 +21,7 @@ class AudioFocusControllerTest {
 
         assertEquals(listOf("focus-request", "focus-abandon"), actions)
         assertEquals(2, entries.size)
-        assertTrue(entries.all { it.kind == AudioLogEntry.Kind.AUDIO_FOCUS })
+        assertTrue(entries.all { it.kind == LogEntry.Kind.AUDIO_FOCUS })
         assertEquals("result=GRANTED", entries[0].outputs)
         assertEquals("result=ABANDONED, heldMs=125", entries[1].outputs)
 
@@ -34,9 +34,9 @@ class AudioFocusControllerTest {
     @Test
     fun deniedRequest_fallsBackToMixingWithoutDroppingTheCue() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.FAILED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         val mode = controller.requestForCue(cue = "AlignmentPing")
 
@@ -49,9 +49,9 @@ class AudioFocusControllerTest {
     @Test
     fun frequentMode_holdsLeaseAcrossConsecutiveCuesWithoutASecondRequest() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.GRANTED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         controller.setFrequentMode(true)
         val first = controller.requestForCue(cue = "AlignmentPing")
@@ -67,9 +67,9 @@ class AudioFocusControllerTest {
     @Test
     fun leavingFrequentMode_releasesTheHeldLease() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.GRANTED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
         var pausedReasons = mutableListOf<String>()
         controller.onFocusLostOrModeChange = { pausedReasons.add(it) }
 
@@ -85,9 +85,9 @@ class AudioFocusControllerTest {
     @Test
     fun rareCueDuringAFrequentRun_usesTheHeldLeaseAndDoesNotReleaseIt() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.GRANTED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         controller.setFrequentMode(true)
         controller.requestForCue(cue = "AlignmentPing")
@@ -103,7 +103,7 @@ class AudioFocusControllerTest {
     @Test
     fun lostTransient_clearsHoldingAndSignalsWithoutEndingTheSession() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var capturedOnFocusChange: ((AudioFocusChange) -> Unit)? = null
         val backend =
             object : AudioFocusBackend {
@@ -117,7 +117,7 @@ class AudioFocusControllerTest {
                     actions += "focus-abandon"
                 }
             }
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
         val pausedReasons = mutableListOf<String>()
         controller.onFocusLostOrModeChange = { pausedReasons.add(it) }
 
@@ -144,7 +144,7 @@ class AudioFocusControllerTest {
     @Test
     fun awaitingRegain_eventuallyResumesOnceGainedArrivesWithoutEverReRequesting() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var capturedOnFocusChange: ((AudioFocusChange) -> Unit)? = null
         val backend =
             object : AudioFocusBackend {
@@ -158,7 +158,7 @@ class AudioFocusControllerTest {
                     actions += "focus-abandon"
                 }
             }
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         controller.setFrequentMode(true)
         controller.requestForCue(cue = "AlignmentPing")
@@ -181,7 +181,7 @@ class AudioFocusControllerTest {
     @Test
     fun permanentLoss_abandonsCleanlyUnlikeTransientLoss() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var capturedOnFocusChange: ((AudioFocusChange) -> Unit)? = null
         val backend =
             object : AudioFocusBackend {
@@ -195,7 +195,7 @@ class AudioFocusControllerTest {
                     actions += "focus-abandon"
                 }
             }
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
         val pausedReasons = mutableListOf<String>()
         controller.onFocusLostOrModeChange = { pausedReasons.add(it) }
 
@@ -213,7 +213,7 @@ class AudioFocusControllerTest {
     @Test
     fun gained_setsHoldingBackToTrueWithoutANewRequest() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         var capturedOnFocusChange: ((AudioFocusChange) -> Unit)? = null
         val backend =
             object : AudioFocusBackend {
@@ -227,7 +227,7 @@ class AudioFocusControllerTest {
                     actions += "focus-abandon"
                 }
             }
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         controller.setFrequentMode(true)
         controller.requestForCue(cue = "AlignmentPing")
@@ -244,9 +244,9 @@ class AudioFocusControllerTest {
     @Test
     fun close_releasesAndClearsFrequentMode() {
         val actions = mutableListOf<String>()
-        val entries = mutableListOf<AudioLogEntry>()
+        val entries = mutableListOf<LogEntry>()
         val backend = RecordingFocusBackend(actions, AudioFocusRequestResult.GRANTED)
-        val controller = AudioFocusController(backend, FakeAudioEventLog(entries::add)) { 1_000L }
+        val controller = AudioFocusController(backend, FakeEventLog(entries::add)) { 1_000L }
 
         controller.setFrequentMode(true)
         controller.requestForCue(cue = "AlignmentPing")

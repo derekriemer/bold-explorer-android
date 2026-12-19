@@ -8,9 +8,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.boldexplorer.BuildConfig
-import com.boldexplorer.audio.AudioEventLog
+import com.boldexplorer.audio.EventLog
 import com.boldexplorer.audio.ShadowMatchMonitor
-import com.boldexplorer.audio.AudioLogEntry
+import com.boldexplorer.audio.LogEntry
 import com.boldexplorer.audio.LastOutput
 import com.boldexplorer.audio.LiveRegionAnnouncement
 import com.boldexplorer.audio.OutputRouter
@@ -200,6 +200,12 @@ data class GpsUiState(
  * see [GpsViewModel.forkOptionLabel]. `options[i]`'s label corresponds to
  * [GpsViewModel.resolveFollowFork]'s `optionIndex = i`.
  */
+/** A pending "start auto-recording?" question for [trailId] (issue #27). */
+data class RecordConfirmPrompt(
+    val trailId: Long,
+    val trailName: String,
+)
+
 data class FollowForkPrompt(
     val options: List<FollowForkOption>,
 )
@@ -439,7 +445,7 @@ class GpsViewModel
         private val outputManager: OutputManager,
         private val outputRouter: OutputRouter,
         private val settingsRepo: SettingsRepository,
-        private val audioEventLog: AudioEventLog,
+        private val audioEventLog: EventLog,
         private val shadowMatchMonitor: ShadowMatchMonitor,
         private val scheduler: AudioCueScheduler,
     ) : ViewModel() {
@@ -539,6 +545,15 @@ class GpsViewModel
          * to [followTrailById] — the Trails-screen follow action — never navigates there.
          */
         val followPrompt: StateFlow<FollowForkPrompt?> = _followPrompt.asStateFlow()
+
+        private val _recordPrompt = MutableStateFlow<RecordConfirmPrompt?>(null)
+
+        /**
+         * Non-null while starting auto-record is waiting on the user's confirmation (issue #27).
+         * Hoisted to [com.boldexplorer.ui.NavGraph] because the Trails-screen record action never
+         * navigates to the GPS tab.
+         */
+        val recordPrompt: StateFlow<RecordConfirmPrompt?> = _recordPrompt.asStateFlow()
 
         /** The follow [followPrompt] is blocked on; `null` whenever [followPrompt] is. */
         private var pendingFollow: PendingFollow? = null
@@ -970,7 +985,7 @@ class GpsViewModel
                 targetingStateHolder.trailRequest.filterNotNull().collect { req ->
                     when (req) {
                         is TrailTargetRequest.Follow -> followTrailById(req.trailId, req.reversed)
-                        is TrailTargetRequest.Record -> recordTrailById(req.trailId)
+                        is TrailTargetRequest.Record -> requestRecordConfirmation(req.trailId)
                     }
                     targetingStateHolder.clearTrail()
                 }
@@ -1302,7 +1317,34 @@ class GpsViewModel
             )
         }
 
-        /** Select [trailId] and begin auto-recording onto it; used by Trails-screen record requests. */
+        /** Asks the user to confirm before auto-recording onto [trailId]; nothing changes until [confirmRecord]. */
+        private fun requestRecordConfirmation(trailId: Long) {
+            viewModelScope.launch {
+                val name = trailRepo.getById(trailId)?.name ?: "this trail"
+                _recordPrompt.value = RecordConfirmPrompt(trailId, name)
+            }
+        }
+
+        /** Answers [recordPrompt] affirmatively and starts recording. */
+        fun confirmRecord() {
+            val prompt = _recordPrompt.value ?: return
+            _recordPrompt.value = null
+            recordTrailById(prompt.trailId)
+        }
+
+        /** Answers [recordPrompt] by starting nothing. */
+        fun cancelRecord() {
+            if (_recordPrompt.value == null) return
+            _recordPrompt.value = null
+            announce(
+                "Recording cancelled",
+                kind = OutputKind.AUTO_RECORD_STOPPED,
+                category = OutputCategory.RECORDING,
+                origin = OutputOrigin.INTERACTION_CONFIRMATION,
+            )
+        }
+
+        /** Select [trailId] and begin auto-recording onto it; used once a record request is confirmed. */
         private fun recordTrailById(trailId: Long) {
             viewModelScope.launch {
                 val trailCollections = collectionRepo.collectionsForTrail(trailId)
@@ -1377,7 +1419,7 @@ class GpsViewModel
          *
          * With the switch off the record is not built at all, only the match — which is what the
          * switch was always documented to do and, until review caught it, did not: `onFix` used to
-         * return the finished `AudioLogEntry`, so a 27-key map and three formatted strings were
+         * return the finished `LogEntry`, so a 27-key map and three formatted strings were
          * assembled every fix and dropped on the next line.
          */
         private fun recordMatch(
@@ -1795,9 +1837,9 @@ class GpsViewModel
                 // a quiet stretch without reconstructing the trail's geometry offline.
                 viewModelScope.launch {
                     audioEventLog.append(
-                        AudioLogEntry(
+                        LogEntry(
                             timestampMs = sample.timestamp,
-                            kind = AudioLogEntry.Kind.DETECTION_STATE,
+                            kind = LogEntry.Kind.DETECTION_STATE,
                             trigger = "ProgressCheck",
                             inputs =
                                 "alongTrack=${alongTrackM.metresOrNull()}, remaining=${remainingM.metresOrNull()}" +
@@ -1865,9 +1907,9 @@ class GpsViewModel
                 _trailNextTurn.value = bendCue.bend
                 viewModelScope.launch {
                     audioEventLog.append(
-                        AudioLogEntry(
+                        LogEntry(
                             timestampMs = sample.timestamp,
-                            kind = AudioLogEntry.Kind.DETECTION_STATE,
+                            kind = LogEntry.Kind.DETECTION_STATE,
                             trigger = "BendCheck",
                             inputs = "alongTrack=${alongTrackM.metresOrNull()}",
                             outputs = "",
@@ -1922,9 +1964,9 @@ class GpsViewModel
                 guidanceCoordinator.evaluateOffTrail(followState, sample, guidance) ?: return false
             viewModelScope.launch {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = sample.timestamp,
-                        kind = AudioLogEntry.Kind.DETECTION_STATE,
+                        kind = LogEntry.Kind.DETECTION_STATE,
                         trigger = "OffTrailCheck",
                         inputs =
                             "relativeDeg=${eval.relativeDeg?.let { "%.1f°".format(it) } ?: "null"}" +
@@ -1968,9 +2010,9 @@ class GpsViewModel
                 guidanceCoordinator.evaluateBacktrack(followState, sample, guidance) ?: return
             viewModelScope.launch {
                 audioEventLog.append(
-                    AudioLogEntry(
+                    LogEntry(
                         timestampMs = sample.timestamp,
-                        kind = AudioLogEntry.Kind.DETECTION_STATE,
+                        kind = LogEntry.Kind.DETECTION_STATE,
                         trigger = "BacktrackCheck",
                         // alongTrack first, because it is what the rule is decided on. distToTarget
                         // stays for replay comparison against the rule this detector abandoned, but
@@ -2115,9 +2157,9 @@ class GpsViewModel
                     is TrackPointDecision.Impossible -> {
                         viewModelScope.launch {
                             audioEventLog.append(
-                                AudioLogEntry(
+                                LogEntry(
                                     timestampMs = sample.timestamp,
-                                    kind = AudioLogEntry.Kind.DETECTION_STATE,
+                                    kind = LogEntry.Kind.DETECTION_STATE,
                                     trigger = "TrackPointRejected",
                                     inputs = "jumpM=${"%.1f".format(decision.jumpM)}, elapsedMs=${decision.elapsedMs}" +
                                         ", accuracyM=${sample.accuracy?.let { "%.1f".format(it) } ?: "null"}",
@@ -2421,7 +2463,7 @@ class GpsViewModel
                 }
 
                 GpsAction.StartAutoRecord -> {
-                    startAutoRecord()
+                    _selectedTrailId.value?.let { requestRecordConfirmation(it) }
                 }
 
                 GpsAction.StopAutoRecord -> {

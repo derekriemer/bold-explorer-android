@@ -47,6 +47,15 @@ data class WaypointListItem(
     val distanceM: Double?,
 )
 
+/** Old vs. new coordinates for a pending "Fix point", so the user can judge before overwriting. */
+data class FixPointProposal(
+    val waypointId: Long,
+    val name: String,
+    val oldPosition: LatLng,
+    val newPosition: LatLng,
+    val distanceM: Double,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class WaypointsViewModel
@@ -239,25 +248,53 @@ class WaypointsViewModel
 
         /**
          * The current GPS position, isolated so a future N-sample averaging pass can replace this
-         * single read without touching callers (e.g. [fixPoint]). Null when there is no fix yet.
+         * single read without touching callers (e.g. [requestFixPoint]). Null when there is no fix yet.
          */
         private fun captureCurrentPosition(): LatLng? = location.value?.let { LatLng(it.lat, it.lon) }
 
+        private val _fixPointProposal = MutableStateFlow<FixPointProposal?>(null)
+
+        /** A pending, not-yet-applied "Fix point" awaiting the user's confirmation. */
+        val fixPointProposal: StateFlow<FixPointProposal?> = _fixPointProposal.asStateFlow()
+
         /**
-         * Overwrite a waypoint's coordinates with the current GPS position, leaving name/elevation
-         * untouched. Used to correct a point recorded from the wrong spot (e.g. a doorway logged from
-         * across the street). One-shot today; see [captureCurrentPosition] for the averaging seam.
+         * Start a "Fix point": capture the current GPS position and propose it as the waypoint's new
+         * coordinates. Nothing is written until [confirmFixPoint]; the old coordinates are discarded
+         * on confirm, so the proposal carries old, new and the distance between them for review.
+         * Used to correct a point recorded from the wrong spot (e.g. a doorway logged from across the
+         * street). See [captureCurrentPosition] for the averaging seam.
          */
-        fun fixPoint(id: Long) {
+        fun requestFixPoint(id: Long) {
             val pos =
                 captureCurrentPosition() ?: run {
                     _toast.value = "No GPS fix yet"
                     return
                 }
             viewModelScope.launch {
-                waypointRepo.update(id, lat = pos.lat, lon = pos.lon)
+                val wp = waypointRepo.getById(id) ?: return@launch
+                _fixPointProposal.value =
+                    FixPointProposal(
+                        waypointId = wp.id,
+                        name = wp.name,
+                        oldPosition = LatLng(wp.lat, wp.lon),
+                        newPosition = pos,
+                        distanceM = haversineDistanceMeters(LatLng(wp.lat, wp.lon), pos),
+                    )
+            }
+        }
+
+        /** Apply the pending proposal (the position shown to the user, not a fresh GPS read). */
+        fun confirmFixPoint() {
+            val proposal = _fixPointProposal.value ?: return
+            _fixPointProposal.value = null
+            viewModelScope.launch {
+                waypointRepo.update(proposal.waypointId, lat = proposal.newPosition.lat, lon = proposal.newPosition.lon)
                 _toast.value = "Point corrected"
             }
+        }
+
+        fun cancelFixPoint() {
+            _fixPointProposal.value = null
         }
 
         /**
@@ -324,6 +361,18 @@ class WaypointsViewModel
                             "Attached to trail"
                         }
                     }
+            }
+        }
+
+        /** Remove [waypointId] from [trailId] only; the waypoint itself is kept. */
+        fun detach(
+            waypointId: Long,
+            trailId: Long,
+        ) {
+            viewModelScope.launch {
+                waypointRepo.detach(trailId, waypointId)
+                _attachedTrailIds.value = waypointRepo.trailIdsFor(waypointId)
+                _toast.value = "Removed from trail"
             }
         }
 

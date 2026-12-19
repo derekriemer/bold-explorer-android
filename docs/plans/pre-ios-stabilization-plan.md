@@ -51,7 +51,7 @@ recreation. The alignment audio session, by contrast, runs through the `@Singlet
   `AlignmentDialog.kt:52`), lives in a `LaunchedEffect` inside the dialog composable
   (`AlignmentDialog.kt:66-77`) so it dies on dismissal, resets on reopen, and writes to a hidden
   live-region `Text` rather than through `OutputManager` - so it cannot speak when backgrounded and
-  is invisible to `OutputPolicy` and `AudioEventLog`. Tracked as #50.
+  is invisible to `OutputPolicy` and `EventLog`. Tracked as #50.
 - `_audioStartedForAlignment` (`GpsViewModel.kt:614`) is written in three places and never read.
 
 **Tests.** None. There is no test file for `AlignmentController` in either module.
@@ -274,7 +274,7 @@ cheap to fix. That is the argument for doing them now.
 | #49 | Back must stop alignment | `ui/gps/AlignmentDialog.kt`, `ui/gps/GpsViewModel.kt`, `ui/gps/AlignmentController.kt` | Dismissal semantics have to be one documented contract; iOS has no Back button and will invent its own if none exists | - | Unit tests on the controller; manual TalkBack script |
 | #50 | Five-second alignment announcements by default | `ui/gps/AlignmentDialog.kt`, `ui/gps/AlignmentController.kt`, `shared/src/commonMain/kotlin/com/boldexplorer/shared/output/` | Periodic announcement ownership and interval belong in shared code, not in a Compose effect | #49 | Unit tests for timer ownership and no-duplicate-timer |
 | #52 | Contextual recording control | `ui/gps/GpsScreen.kt`, `ui/gps/GpsViewModel.kt`, `shared/src/commonMain/kotlin/com/boldexplorer/shared/navigation/TrailRecordingMachine.kt`, `db/WaypointRepositoryImpl.kt` | Recording semantics get ported verbatim; the start-end append defect would be ported with them | #57 | Unit tests over all nine trail states; DB test for attachment point |
-| #53 | Audio ownership and dictation | `audio/AudioEngine.kt`, `audio/AudioCuePlayer.kt` | The chosen model becomes the `AVAudioSession` category and options on iOS | - | Device test with recognizer and Bluetooth; focus/keepalive events in `AudioEventLog` |
+| #53 | Audio ownership and dictation | `audio/AudioEngine.kt`, `audio/AudioCuePlayer.kt` | The chosen model becomes the `AVAudioSession` category and options on iOS | - | Device test with recognizer and Bluetooth; focus/keepalive events in `EventLog` |
 | #41 | Duck setting has no effect | `audio/AudioCuePlayer.kt` | A setting that does nothing on Android will be replicated as a setting that does nothing on iOS | investigate with #53 | Manual A/B with music playing; log which mode applied |
 | #54 | Swipe-away lifecycle | `location/LocationForegroundService.kt`, `location/GpsBackgroundSession.kt`, `location/AccuracyHapticMonitor.kt`, `AndroidManifest.xml` | The persistence policy is a product decision that iOS must mirror deliberately, and background-location capability must be declared rather than accidental | - | Manual swipe-away matrix; subscription-registry unit tests |
 | #55 | Threshold policy | `shared/src/commonMain/kotlin/com/boldexplorer/shared/navigation/CollectionExplorer.kt`, `TrailFollower.kt`, `NavModeResolver.kt`, `NearbyTrailResolver.kt` | Thresholds are shared-domain constants; porting them before they are evidence-based bakes in the wrong numbers twice | telemetry first | Field logs across four terrain types; unit tests for the clamp |
@@ -376,8 +376,8 @@ Only paths that exist in the repository today are listed.
 - `app/src/main/kotlin/com/boldexplorer/audio/AudioEngine.kt`
 - `app/src/main/kotlin/com/boldexplorer/audio/AudioCuePlayer.kt`
 - `app/src/main/kotlin/com/boldexplorer/audio/TtsEngine.kt`
-- `app/src/main/kotlin/com/boldexplorer/audio/AudioEventLog.kt`
-- `app/src/main/kotlin/com/boldexplorer/audio/AudioLogEntry.kt`
+- `app/src/main/kotlin/com/boldexplorer/audio/EventLog.kt`
+- `app/src/main/kotlin/com/boldexplorer/audio/LogEntry.kt`
 - `app/src/main/kotlin/com/boldexplorer/di/AudioModule.kt`
 - `app/src/main/kotlin/com/boldexplorer/ui/settings/SettingsScreen.kt`
 - `app/src/main/kotlin/com/boldexplorer/ui/settings/SettingsViewModel.kt`
@@ -478,7 +478,7 @@ Pass: dictation behaves the same with navigation stopped and with navigation idl
 **M2 - duck verification.**
 1. Play music. 2. Toggle "Duck Music During Beacons" on. 3. Navigate until several beacons fire.
 4. Repeat with the setting off. Pass: an audible level difference during the tone, and
-`AudioEventLog` shows which mode was applied for each cue.
+`EventLog` shows which mode was applied for each cue.
 
 **M3 - removal from recents.**
 Run the matrix: navigation inactive / navigation active / recording active / debug haptics active.
@@ -509,8 +509,8 @@ and continues to cover the iOS targets.
 
 ## 6. Instrumentation needed before tuning
 
-All of this should land in `AudioEventLog` (`app/src/main/kotlin/com/boldexplorer/audio/AudioEventLog.kt`,
-entries defined in `AudioLogEntry.kt`) so a single exported session answers the question. Add new
+All of this should land in `EventLog` (`app/src/main/kotlin/com/boldexplorer/audio/EventLog.kt`,
+entries defined in `LogEntry.kt`) so a single exported session answers the question. Add new
 `Kind` values where the existing ones do not fit.
 
 | Signal | What to record | Why |

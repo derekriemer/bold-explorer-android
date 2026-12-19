@@ -11,6 +11,7 @@ import com.boldexplorer.location.SelectedCollectionHolder
 import com.boldexplorer.shared.geo.LatLng
 import com.boldexplorer.shared.geo.haversineDistanceMeters
 import com.boldexplorer.shared.gpx.GpxExporter
+import com.boldexplorer.shared.gpx.GpxFilename
 import com.boldexplorer.shared.gpx.GpxTrail
 import com.boldexplorer.shared.location.LocationProvider
 import com.boldexplorer.shared.model.Trail
@@ -37,6 +38,30 @@ data class CollectionContents(
     val waypoints: List<Waypoint>,
     val trails: List<Trail>,
 )
+
+/** A waypoint/trail removal awaiting user confirmation. [strands] is true when it is the item's last collection. */
+data class PendingRemoval(
+    val collectionId: Long,
+    val itemId: Long,
+    val itemName: String,
+    val isTrail: Boolean,
+    val strands: Boolean,
+)
+
+/** A parsed GPX file awaiting user confirmation. [targetCollectionId] is null for a new collection. */
+data class PendingGpxImport(
+    val targetCollectionId: Long?,
+    val targetName: String,
+    val result: GpxParseResult,
+) {
+    val message: String
+        get() =
+            if (targetCollectionId == null) {
+                "Import ${result.previewSummary} as new collection \"$targetName\"?"
+            } else {
+                "Import ${result.previewSummary} into existing collection \"$targetName\"?"
+            }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -164,7 +189,44 @@ class CollectionsViewModel
             }
         }
 
-        fun removeWaypoint(
+        private val _pendingRemoval = MutableStateFlow<PendingRemoval?>(null)
+        val pendingRemoval: StateFlow<PendingRemoval?> = _pendingRemoval.asStateFlow()
+
+        /** Starts the confirmation flow for removing a waypoint from a collection. */
+        fun requestRemoveWaypoint(
+            collectionId: Long,
+            waypointId: Long,
+            name: String,
+        ) {
+            viewModelScope.launch {
+                val others = collectionRepo.collectionsForWaypoint(waypointId).count { it.id != collectionId }
+                _pendingRemoval.value = PendingRemoval(collectionId, waypointId, name, isTrail = false, strands = others == 0)
+            }
+        }
+
+        /** Starts the confirmation flow for removing a trail from a collection. */
+        fun requestRemoveTrail(
+            collectionId: Long,
+            trailId: Long,
+            name: String,
+        ) {
+            viewModelScope.launch {
+                val others = collectionRepo.collectionsForTrail(trailId).count { it.id != collectionId }
+                _pendingRemoval.value = PendingRemoval(collectionId, trailId, name, isTrail = true, strands = others == 0)
+            }
+        }
+
+        fun cancelRemoval() {
+            _pendingRemoval.value = null
+        }
+
+        fun confirmRemoval() {
+            val pending = _pendingRemoval.value ?: return
+            _pendingRemoval.value = null
+            if (pending.isTrail) removeTrail(pending.collectionId, pending.itemId) else removeWaypoint(pending.collectionId, pending.itemId)
+        }
+
+        private fun removeWaypoint(
             collectionId: Long,
             waypointId: Long,
         ) {
@@ -184,7 +246,7 @@ class CollectionsViewModel
             }
         }
 
-        fun removeTrail(
+        private fun removeTrail(
             collectionId: Long,
             trailId: Long,
         ) {
@@ -206,7 +268,7 @@ class CollectionsViewModel
                     collectionRepo.trailsForCollection(collectionId).map { trail ->
                         GpxTrail(trail.name, trailRepo.waypointsForTrail(trail.id))
                     }
-                val filename = "collection-${collection.id}.gpx"
+                val filename = GpxFilename.forName(collection.name, "collection-${collection.id}")
                 val gpx = GpxExporter.exportCollection(collection.name, waypoints, trails)
                 GpxFileWriter
                     .writeToDownloads(context, filename, gpx)
@@ -219,33 +281,58 @@ class CollectionsViewModel
             _exportStatus.value = null
         }
 
-        /** Creates a new collection (named from the GPX file) and imports its contents into it. */
+        private val _pendingImport = MutableStateFlow<PendingGpxImport?>(null)
+        val pendingImport: StateFlow<PendingGpxImport?> = _pendingImport.asStateFlow()
+
+        /** Parses [uri] and stages it for confirmation; nothing is written until [confirmImport]. */
         fun importGpx(
             uri: Uri,
             fallbackName: String,
         ) {
             viewModelScope.launch {
                 readGpx(uri)?.let { result ->
-                    val collectionName = result.collectionName ?: fallbackName
-                    val collectionId = collectionRepo.create(collectionName, null)
-                    loadContents(collectionId)
-                    applyGpxImport(collectionId, result)
-                    _toast.value = "Imported \"$collectionName\" — ${result.summary}"
+                    _pendingImport.value =
+                        PendingGpxImport(
+                            targetCollectionId = null,
+                            targetName = result.collectionName ?: fallbackName,
+                            result = result,
+                        )
                 }
             }
         }
 
-        /** Imports a GPX file's waypoints/trails directly into an existing [collectionId]. */
+        /** Parses [uri] and stages it for confirmation into the existing [collectionId]. */
         fun importGpxIntoCollection(
             collectionId: Long,
             uri: Uri,
         ) {
             viewModelScope.launch {
                 readGpx(uri)?.let { result ->
+                    val name = collectionRepo.getById(collectionId)?.name ?: "collection"
+                    _pendingImport.value = PendingGpxImport(collectionId, name, result)
+                }
+            }
+        }
+
+        fun cancelImport() {
+            _pendingImport.value = null
+        }
+
+        fun confirmImport() {
+            val pending = _pendingImport.value ?: return
+            _pendingImport.value = null
+            viewModelScope.launch {
+                val result = pending.result
+                val existingId = pending.targetCollectionId
+                if (existingId == null) {
+                    val collectionId = collectionRepo.create(pending.targetName, null)
                     loadContents(collectionId)
                     applyGpxImport(collectionId, result)
-                    val name = collectionRepo.getById(collectionId)?.name ?: "collection"
-                    _toast.value = "Imported ${result.summary} into $name"
+                    _toast.value = "Imported \"${pending.targetName}\" — ${result.summary}"
+                } else {
+                    loadContents(existingId)
+                    applyGpxImport(existingId, result)
+                    _toast.value = "Imported ${result.summary} into ${pending.targetName}"
                 }
             }
         }

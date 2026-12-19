@@ -1,6 +1,6 @@
 package com.boldexplorer.audio
 
-data class AudioLogEntry(
+data class LogEntry(
     val timestampMs: Long,
     val kind: Kind,
     val trigger: String,
@@ -21,7 +21,7 @@ data class AudioLogEntry(
         DETECTION_STATE,
 
         /**
-         * Which build produced this log, written once per process start (`AudioEventLog.init`).
+         * Which build produced this log, written once per process start (`EventLog.init`).
          *
          * Exists because a log spans process restarts and app updates -- without this, "was the
          * fix actually installed for this walk" was a question only the tester's memory could
@@ -37,7 +37,7 @@ data class AudioLogEntry(
          * nobody — it exists purely so its constants can be tuned against real walks before
          * anything depends on them. Carries the raw fix as well as the decision, so a single walk
          * can be replayed offline against different constants instead of needing a new walk per
-         * change. Much higher volume than every other kind; see `AudioEventLog`.
+         * change. Much higher volume than every other kind; see `EventLog`.
          */
         TRAIL_MATCH,
     }

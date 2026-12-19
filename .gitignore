@@ -22,3 +22,6 @@ a.txt
 kls_database.db
 new.txt
 old.txt
+
+# subsched internal state (handoffs, plans, worktrees); never part of a PR
+.ai/

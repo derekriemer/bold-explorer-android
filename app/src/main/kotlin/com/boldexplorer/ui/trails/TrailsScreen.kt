@@ -92,6 +92,7 @@ fun TrailsScreen(
     var showCreateCollection by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Trail?>(null) }
     var deleteTarget by remember { mutableStateOf<Trail?>(null) }
+    var detachTarget by remember { mutableStateOf<Pair<Trail, Waypoint>?>(null) }
     var addWpToTrail by remember { mutableStateOf<Long?>(null) }
     var attachWpToTrail by remember { mutableStateOf<Long?>(null) }
     val toastMessage =
@@ -196,7 +197,9 @@ fun TrailsScreen(
                             onExport = { viewModel.exportTrail(trail.id) },
                             onAddWaypoint = { addWpToTrail = trail.id },
                             onAttachExisting = { attachWpToTrail = trail.id },
-                            onDetach = { wpId -> viewModel.detachWaypoint(trail.id, wpId) },
+                            onDetach = { wpId ->
+                                wps.firstOrNull { it.waypoint.id == wpId }?.let { detachTarget = trail to it.waypoint }
+                            },
                             onMoveUp = { idx, wpId -> viewModel.moveUp(trail.id, wpId, idx) },
                             onMoveDown = { idx, wpId -> viewModel.moveDown(trail.id, wpId, idx, vertexCount) },
                             onFollow = { reversed -> viewModel.followTrail(trail.id, reversed) },
@@ -300,6 +303,24 @@ fun TrailsScreen(
         )
     }
 
+    // Detach confirm
+    detachTarget?.let { (trail, wp) ->
+        AlertDialog(
+            onDismissRequest = { detachTarget = null },
+            title = { Text("Detach Waypoint?") },
+            text = { Text("Detach \"${wp.name}\" from \"${trail.name}\"? The waypoint itself is kept.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.detachWaypoint(trail.id, wp.id)
+                        detachTarget = null
+                    },
+                ) { Text("Detach") }
+            },
+            dismissButton = { TextButton(onClick = { detachTarget = null }) { Text("Cancel") } },
+        )
+    }
+
     // Add new waypoint to trail
     addWpToTrail?.let { trailId ->
         AddWaypointToTrailDialog(
@@ -324,6 +345,13 @@ fun TrailsScreen(
             },
             onDismiss = { attachWpToTrail = null },
             emptyMessage = "No unattached waypoints available",
+            confirmLabel = { n ->
+                when (n) {
+                    0 -> "Attach"
+                    1 -> "Attach 1 waypoint"
+                    else -> "Attach $n waypoints"
+                }
+            },
         )
     }
 }
