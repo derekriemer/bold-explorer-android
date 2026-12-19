@@ -41,6 +41,8 @@ import com.boldexplorer.ui.common.CreateItemDialog
 import com.boldexplorer.ui.common.SingleFieldDialog
 import com.boldexplorer.ui.common.ToastMessage
 import com.boldexplorer.ui.common.useToast
+import com.boldexplorer.shared.model.Trail
+import com.boldexplorer.shared.model.Waypoint
 import com.boldexplorer.shared.model.Collection as ExplorerCollection
 
 @Composable
@@ -53,6 +55,7 @@ fun CollectionsScreen(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
     val exportStatus by viewModel.exportStatus.collectAsStateWithLifecycle()
+    val pendingRemoval by viewModel.pendingRemoval.collectAsStateWithLifecycle()
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
 
     val importLauncher =
@@ -146,8 +149,8 @@ fun CollectionsScreen(
                             importTargetCollection = coll.id
                             importIntoLauncher.launch("*/*")
                         },
-                        onRemoveWaypoint = { wpId -> viewModel.removeWaypoint(coll.id, wpId) },
-                        onRemoveTrail = { trailId -> viewModel.removeTrail(coll.id, trailId) },
+                        onRemoveWaypoint = { wp -> viewModel.requestRemoveWaypoint(coll.id, wp.id, wp.name) },
+                        onRemoveTrail = { trail -> viewModel.requestRemoveTrail(coll.id, trail.id, trail.name) },
                     )
                 }
             }
@@ -196,6 +199,26 @@ fun CollectionsScreen(
                 ) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    pendingRemoval?.let { pending ->
+        val noun = if (pending.isTrail) "trail" else "waypoint"
+        AlertDialog(
+            onDismissRequest = viewModel::cancelRemoval,
+            title = { Text(if (pending.strands) "Remove last collection?" else "Remove $noun?") },
+            text = {
+                Text(
+                    if (pending.strands) {
+                        "\"${pending.itemName}\" is only in this collection. Removing it leaves the $noun " +
+                            "in no collection, so it may no longer be reachable in the app."
+                    } else {
+                        "Remove \"${pending.itemName}\" from this collection? It stays in your other collections."
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmRemoval) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = viewModel::cancelRemoval) { Text("Cancel") } },
         )
     }
 
@@ -262,8 +285,8 @@ private fun CollectionItem(
     onAddWaypoints: () -> Unit,
     onAddTrails: () -> Unit,
     onImport: () -> Unit,
-    onRemoveWaypoint: (Long) -> Unit,
-    onRemoveTrail: (Long) -> Unit,
+    onRemoveWaypoint: (Waypoint) -> Unit,
+    onRemoveTrail: (Trail) -> Unit,
 ) {
     Card(
         modifier =
@@ -357,7 +380,7 @@ private fun CollectionItem(
                         ) {
                             Text(wp.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             TextButton(
-                                onClick = { onRemoveWaypoint(wp.id) },
+                                onClick = { onRemoveWaypoint(wp) },
                                 // a11y: names the waypoint — every row in this list has a "Remove" button.
                                 modifier = Modifier.semantics { contentDescription = "Remove waypoint ${wp.name}" },
                             ) { Text("Remove") }
@@ -377,7 +400,7 @@ private fun CollectionItem(
                         ) {
                             Text(trail.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             TextButton(
-                                onClick = { onRemoveTrail(trail.id) },
+                                onClick = { onRemoveTrail(trail) },
                                 // a11y: names the trail — every row in this list has a "Remove" button.
                                 modifier = Modifier.semantics { contentDescription = "Remove trail ${trail.name}" },
                             ) { Text("Remove") }
