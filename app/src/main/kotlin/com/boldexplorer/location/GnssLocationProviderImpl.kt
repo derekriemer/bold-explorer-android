@@ -48,6 +48,7 @@ class GnssLocationProviderImpl
     constructor(
         @ApplicationContext private val context: Context,
         private val audioEventLog: EventLog,
+        private val gnssStatusMonitor: GnssStatusMonitor,
     ) : LocationProvider {
         private val locationManager = context.getSystemService(LocationManager::class.java)
         private val _backgroundMode = MutableStateFlow(false)
@@ -80,7 +81,11 @@ class GnssLocationProviderImpl
                     listener,
                     Looper.getMainLooper(),
                 )
-                awaitClose { locationManager.removeUpdates(listener) }
+                gnssStatusMonitor.acquire()
+                awaitClose {
+                    locationManager.removeUpdates(listener)
+                    gnssStatusMonitor.release()
+                }
             }.combine(_backgroundMode) { loc, bg ->
                 val accepted =
                     if (bg) {

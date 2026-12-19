@@ -44,6 +44,7 @@ class FusedLocationProviderImpl
     constructor(
         @ApplicationContext private val context: Context,
         private val audioEventLog: EventLog,
+        private val gnssStatusMonitor: GnssStatusMonitor,
     ) : LocationProvider {
         private val fusedClient = LocationServices.getFusedLocationProviderClient(context)
         private val _backgroundMode = MutableStateFlow(false)
@@ -90,7 +91,11 @@ class FusedLocationProviderImpl
                     }
 
                 fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
-                awaitClose { fusedClient.removeLocationUpdates(callback) }
+                gnssStatusMonitor.acquire()
+                awaitClose {
+                    fusedClient.removeLocationUpdates(callback)
+                    gnssStatusMonitor.release()
+                }
             }.combine(_backgroundMode) { loc, bg ->
                 // Accuracy is 0 when unavailable on some devices; treat <=0 as acceptable.
                 val accepted =
