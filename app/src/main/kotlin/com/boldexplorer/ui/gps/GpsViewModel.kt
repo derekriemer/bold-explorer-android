@@ -992,9 +992,9 @@ class GpsViewModel
                         // already-announced / out-of-range / not-evaluated, not guessed at.
                         viewModelScope.launch {
                             audioEventLog.append(
-                                AudioLogEntry(
+                                LogEntry(
                                     timestampMs = sample.timestamp,
-                                    kind = AudioLogEntry.Kind.DETECTION_STATE,
+                                    kind = LogEntry.Kind.DETECTION_STATE,
                                     trigger = "NearbyCheck",
                                     inputs =
                                         "candidates=${eval.candidates}, inRange=${eval.inRange}" +
