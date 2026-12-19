@@ -6,6 +6,8 @@ import com.boldexplorer.db.CollectionRepositoryImpl
 import com.boldexplorer.db.TrailRepositoryImpl
 import com.boldexplorer.db.WaypointRepositoryImpl
 import com.boldexplorer.db.createTestDatabase
+import com.boldexplorer.location.InMemorySelectedCollectionStore
+import com.boldexplorer.location.SelectedCollectionHolder
 import com.boldexplorer.shared.location.LocationProvider
 import com.boldexplorer.shared.model.LocationSample
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,8 @@ class CollectionsViewModelTest {
     private val collections = CollectionRepositoryImpl(db)
     private val waypoints = WaypointRepositoryImpl(db)
     private val trails = TrailRepositoryImpl(db)
+    private val selectionStore = InMemorySelectedCollectionStore()
+    private val selection = SelectedCollectionHolder(selectionStore)
 
     @BeforeTest
     fun setUp() {
@@ -54,7 +58,22 @@ class CollectionsViewModelTest {
             waypointRepo = waypoints,
             trailRepo = trails,
             locationProvider = FakeLocationProvider(),
+            selectedCollectionHolder = selection,
         )
+
+    @Test
+    fun delete_clearsSelectedCollectionAcrossRestarts() =
+        runTest {
+            val home = collections.create("Home", null)
+            selection.select(home)
+            val vm = viewModel()
+
+            vm.delete(home)
+            advanceUntilIdle()
+
+            assertNull(selection.selectedCollectionId.value)
+            assertNull(SelectedCollectionHolder(selectionStore).selectedCollectionId.value)
+        }
 
     @Test
     fun requestRemoveWaypoint_strandsWhenOnlyCollection() =

@@ -109,7 +109,7 @@ class WaypointsViewModelTest {
                     waypointRepo = waypointRepo,
                     collectionRepo = collections,
                     targetingStateHolder = TargetingStateHolder(),
-                    selectedCollectionHolder = SelectedCollectionHolder(),
+                    selectedCollectionHolder = SelectedCollectionHolder(InMemorySelectedCollectionStore()),
                     settingsRepo = FakeSettingsRepository(),
                     locationProvider = FakeLocationProvider(LocationSample(lat = 10.001, lon = 20.0, timestamp = 0L)),
                 )
