@@ -58,6 +58,7 @@ fun NavGraph() {
     val gpsVm: GpsViewModel = hiltViewModel()
     val announcement by gpsVm.announcement.collectAsStateWithLifecycle()
     val followPrompt by gpsVm.followPrompt.collectAsStateWithLifecycle()
+    val recordPrompt by gpsVm.recordPrompt.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val screens =
@@ -141,6 +142,22 @@ fun NavGraph() {
                     confirmButton = {},
                     dismissButton = {
                         TextButton(onClick = gpsVm::cancelFollowFork) { Text("Cancel") }
+                    },
+                )
+            }
+            // Issue #27: both record entry points (GPS button, Trails button) land here. The dialog
+            // title is read by TalkBack when focus lands on it.
+            val record = recordPrompt
+            if (record != null) {
+                AlertDialog(
+                    onDismissRequest = gpsVm::cancelRecord,
+                    title = { Text("Start recording ${record.trailName}?") },
+                    text = { Text("New track points will be added to this trail until you stop recording.") },
+                    confirmButton = {
+                        TextButton(onClick = gpsVm::confirmRecord) { Text("Start recording") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = gpsVm::cancelRecord) { Text("Cancel") }
                     },
                 )
             }
