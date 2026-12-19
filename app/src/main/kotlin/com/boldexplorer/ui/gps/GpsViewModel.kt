@@ -942,6 +942,7 @@ class GpsViewModel
         // ── Init ──────────────────────────────────────────────────────────────────────
 
         init {
+            viewModelScope.launch { selectedCollectionHolder.reconcile(collectionRepo) }
             // Feed GPS fixes to the compass so it can compute magnetic declination.
             viewModelScope.launch {
                 location.filterNotNull().collect { s ->
