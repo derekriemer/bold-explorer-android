@@ -4,8 +4,11 @@ import com.boldexplorer.audio.AudioCuePlayer
 import com.boldexplorer.shared.model.LocationSample
 import com.boldexplorer.shared.navigation.SmoothedHeading
 import com.boldexplorer.shared.navigation.TrailGuidanceState
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +29,36 @@ data class GpsBackgroundSessionState(
         get() = activeModes.isNotEmpty()
 }
 
+/** What [GpsBackgroundSession.endAllSessions] ended, so owners of UI-side state can tear it down. */
+data class SessionsEnded(
+    val modes: Set<GpsBackgroundMode>,
+    val alignmentWasActive: Boolean,
+)
+
+/** Seam over [AudioCuePlayer] so session lifecycle is testable on the JVM. */
+internal interface BeaconPlayback {
+    fun start(inputs: BeaconAudioInputs)
+
+    fun stop()
+}
+
+private class AudioCuePlayerPlayback(
+    private val player: AudioCuePlayer,
+) : BeaconPlayback {
+    override fun start(inputs: BeaconAudioInputs) =
+        player.start(
+            accuracyM = inputs.accuracyM,
+            relativeDeg = inputs.relativeDeg,
+            frequentCuesActive = inputs.alignmentActive,
+            beaconCuesEnabled = inputs.beaconCuesEnabled,
+            location = inputs.location,
+            trailGuidance = inputs.trailGuidance,
+            smoothedHeading = inputs.smoothedHeading,
+        )
+
+    override fun stop() = player.stop()
+}
+
 data class BeaconAudioInputs(
     val accuracyM: StateFlow<Double?>,
     val relativeDeg: StateFlow<Double?>,
@@ -44,13 +77,23 @@ data class BeaconAudioInputs(
  * startForeground() succeeds.
  */
 @Singleton
-class GpsBackgroundSession
-    @Inject
-    constructor(
-        private val audioCuePlayer: AudioCuePlayer,
-    ) {
+class GpsBackgroundSession internal constructor(
+    private val audioCuePlayer: BeaconPlayback,
+    private val subscribers: LocationSubscriberRegistry,
+) {
+        @Inject
+        constructor(
+            audioCuePlayer: AudioCuePlayer,
+            subscribers: LocationSubscriberRegistry,
+        ) : this(AudioCuePlayerPlayback(audioCuePlayer), subscribers)
+
         private val _state = MutableStateFlow(GpsBackgroundSessionState())
         val state: StateFlow<GpsBackgroundSessionState> = _state.asStateFlow()
+
+        private val _sessionsEnded = MutableSharedFlow<SessionsEnded>(extraBufferCapacity = 4)
+
+        /** Emitted by [endAllSessions] so the ViewModel can stop its recorder, follower and explorer. */
+        val sessionsEnded: SharedFlow<SessionsEnded> = _sessionsEnded.asSharedFlow()
 
         private var beaconInputs: BeaconAudioInputs? = null
         private var alignmentActive = false
@@ -92,6 +135,20 @@ class GpsBackgroundSession
             stopBeaconPlaybackIfIdle()
         }
 
+        /**
+         * Ends every session unconditionally (#54 policy: removal from recents or an explicit stop
+         * from the notification ends navigation and recording). Clears all modes, stops beacon and
+         * alignment audio, and revokes every location subscriber so debug outputs stop too.
+         */
+        fun endAllSessions() {
+            val ended = SessionsEnded(_state.value.activeModes, alignmentActive)
+            alignmentActive = false
+            _state.value = _state.value.copy(activeModes = emptySet())
+            stopBeaconPlayback(force = true)
+            subscribers.releaseAll()
+            if (ended.modes.isNotEmpty() || ended.alignmentWasActive) _sessionsEnded.tryEmit(ended)
+        }
+
         fun onServiceStarted() {
             _state.value = _state.value.copy(serviceStarted = true)
             startBeaconPlaybackIfNeeded()
@@ -108,15 +165,7 @@ class GpsBackgroundSession
                     (_state.value.serviceStarted && GpsBackgroundMode.BeaconNavigation in _state.value.activeModes)
             if (!shouldPlay || _state.value.beaconPlaybackActive) return
             val inputs = beaconInputs ?: return
-            audioCuePlayer.start(
-                accuracyM = inputs.accuracyM,
-                relativeDeg = inputs.relativeDeg,
-                frequentCuesActive = inputs.alignmentActive,
-                beaconCuesEnabled = inputs.beaconCuesEnabled,
-                location = inputs.location,
-                trailGuidance = inputs.trailGuidance,
-                smoothedHeading = inputs.smoothedHeading,
-            )
+            audioCuePlayer.start(inputs)
             _state.value = _state.value.copy(beaconPlaybackActive = true)
         }
 
