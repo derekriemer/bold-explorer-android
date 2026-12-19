@@ -85,6 +85,7 @@ fun WaypointsScreen(
     var editTarget by remember { mutableStateOf<Waypoint?>(null) }
     var deleteTarget by remember { mutableStateOf<Waypoint?>(null) }
     var attachTarget by remember { mutableStateOf<Waypoint?>(null) }
+    var detachTarget by remember { mutableStateOf<Waypoint?>(null) }
     var collectionTarget by remember { mutableStateOf<Waypoint?>(null) }
     var moveTarget by remember { mutableStateOf<Waypoint?>(null) }
     var showCreateCollection by remember { mutableStateOf(false) }
@@ -96,6 +97,10 @@ fun WaypointsScreen(
 
     LaunchedEffect(attachTarget) {
         attachTarget?.let { viewModel.loadAttachedTrails(it.id) }
+    }
+
+    LaunchedEffect(detachTarget) {
+        detachTarget?.let { viewModel.loadAttachedTrails(it.id) }
     }
 
     Column(modifier = Modifier.padding(paddingValues)) {
@@ -207,6 +212,7 @@ fun WaypointsScreen(
                         onEdit = { editTarget = item.waypoint },
                         onDelete = { deleteTarget = item.waypoint },
                         onAttach = { attachTarget = item.waypoint },
+                        onDetach = { detachTarget = item.waypoint },
                         onAddToCollection = { collectionTarget = item.waypoint },
                         onFixPoint = { viewModel.fixPoint(item.waypoint.id) },
                         onSetTarget = { viewModel.setAsTarget(item.waypoint.id) },
@@ -277,6 +283,19 @@ fun WaypointsScreen(
                 attachTarget = null
             },
             onDismiss = { attachTarget = null },
+        )
+    }
+
+    // ── Remove from trail ─────────────────────────────────────────────────────────
+    detachTarget?.let { wp ->
+        DetachFromTrailDialog(
+            waypointName = wp.name,
+            trails = trails.filter { it.id in attachedTrailIds },
+            onConfirm = { trailId ->
+                viewModel.detach(wp.id, trailId)
+                detachTarget = null
+            },
+            onDismiss = { detachTarget = null },
         )
     }
 
@@ -376,6 +395,7 @@ private fun WaypointItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAttach: () -> Unit,
+    onDetach: () -> Unit,
     onAddToCollection: () -> Unit,
     onFixPoint: () -> Unit,
     onSetTarget: () -> Unit,
@@ -401,6 +421,10 @@ private fun WaypointItem(
             },
             CustomAccessibilityAction("Attach to trail") {
                 onAttach()
+                true
+            },
+            CustomAccessibilityAction("Remove from trail") {
+                onDetach()
                 true
             },
             CustomAccessibilityAction("Add to collection") {
@@ -458,6 +482,7 @@ private fun WaypointItem(
                     TextButton(onClick = onEdit) { Text("Edit") }
                     TextButton(onClick = onFixPoint) { Text("Fix point") }
                     TextButton(onClick = onAttach) { Text("Attach to trail") }
+                    TextButton(onClick = onDetach) { Text("Remove from trail") }
                     TextButton(onClick = onAddToCollection) { Text("Add to collection") }
                     TextButton(onClick = onMoveCollection) { Text("Move") }
                     TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
@@ -650,6 +675,45 @@ private fun AttachToTrailDialog(
                                 .fillMaxWidth()
                                 // a11y: visible text is just the trail's name; this names the action too.
                                 .semantics { contentDescription = "Attach to trail ${trail.name}" },
+                    ) { Text(trail.name) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DetachFromTrailDialog(
+    waypointName: String,
+    trails: List<Trail>,
+    onConfirm: (trailId: Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (trails.isEmpty()) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Remove from Trail") },
+            text = { Text("$waypointName is not on any trail.") },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remove $waypointName from Trail") },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                trails.forEach { trail ->
+                    TextButton(
+                        onClick = { onConfirm(trail.id) },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                // a11y: visible text is just the trail's name; this names the action too.
+                                .semantics { contentDescription = "Remove from trail ${trail.name}" },
                     ) { Text(trail.name) }
                 }
             }
