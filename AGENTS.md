@@ -54,11 +54,10 @@ mandatory for fixtures.
 
 ## Collaboration and version control
 
-- Use `jj`, not Git, for normal version-control work. Start a new working
-  commit for substantial work unless already on a fresh commit; use an
-  imperative 50–72-character commit subject. Inspect `jj diff` before commit.
-- Split unrelated work into separate commits with `jj split`; do not include
-  pre-existing changes without the owner's direction.
+- Keep commits atomic: use an imperative 50–72-character commit subject and
+  inspect the diff before committing.
+- Split unrelated work into separate commits; do not include pre-existing
+  changes without the owner's direction.
 - Parallelise by module/package. Sequence shared interface or event changes
   before their Android consumers; after `.sq` changes, generate the SQLDelight
   interface before compiling Kotlin that uses it.
