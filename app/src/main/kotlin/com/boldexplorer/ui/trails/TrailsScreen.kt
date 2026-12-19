@@ -324,6 +324,13 @@ fun TrailsScreen(
             },
             onDismiss = { attachWpToTrail = null },
             emptyMessage = "No unattached waypoints available",
+            confirmLabel = { n ->
+                when (n) {
+                    0 -> "Attach"
+                    1 -> "Attach 1 waypoint"
+                    else -> "Attach $n waypoints"
+                }
+            },
         )
     }
 }
