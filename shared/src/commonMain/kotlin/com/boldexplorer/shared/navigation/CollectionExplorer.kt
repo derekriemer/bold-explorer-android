@@ -84,7 +84,26 @@ sealed class CollectionExplorerEvent {
     ) : CollectionExplorerEvent()
 }
 
+/** Diagnostic outcome of one nearby-point scan (issue #99); logged every fix. */
+data class ProximityEvaluation(
+    val candidates: Int,
+    val inRange: Int,
+    val announcedCount: Int,
+    val nearestM: Double?,
+    val nearestUnannouncedM: Double?,
+    val gateM: Double,
+    val hasTarget: Boolean,
+    val disposition: String,
+)
+
 class CollectionExplorer {
+    /**
+     * Result of the proximity scan run by the most recent [onLocationUpdate], or null when the
+     * explorer is idle or the scan was skipped (a standalone target was just reached).
+     */
+    var lastProximityEvaluation: ProximityEvaluation? = null
+        private set
+
     private val _state = MutableStateFlow<CollectionExplorerState>(CollectionExplorerState.Idle)
     val state: StateFlow<CollectionExplorerState> = _state.asStateFlow()
 
@@ -188,6 +207,7 @@ class CollectionExplorer {
         location: LatLng,
         travelHeadingDeg: Double? = null,
     ): CollectionExplorerEvent? {
+        lastProximityEvaluation = null
         val s = _state.value as? CollectionExplorerState.Active ?: return null
 
         // Re-sort all points by current distance.
@@ -304,13 +324,53 @@ class CollectionExplorer {
         excludeId: Long?,
         s: CollectionExplorerState.Active,
         location: LatLng,
-    ): CollectionPoint? =
-        sorted.firstOrNull { p ->
-            p.id != excludeId &&
-                p.id !in s.visitedIds &&
-                p.id !in s.proximityAnnouncedIds &&
-                haversineDistanceMeters(location, LatLng(p.waypoint.lat, p.waypoint.lon)) <= NavigationPolicy.PROXIMITY_M
+    ): CollectionPoint? {
+        var nearest: CollectionPoint? = null
+        var nearestM = Double.MAX_VALUE
+        var nearestUnannouncedM: Double? = null
+        var inRange = 0
+        var inRangeAnnounced = 0
+        var hit: CollectionPoint? = null
+        var hitM = 0.0
+        for (p in sorted) {
+            if (p.id == excludeId || p.id in s.visitedIds) continue
+            val d = haversineDistanceMeters(location, LatLng(p.waypoint.lat, p.waypoint.lon))
+            if (d < nearestM) {
+                nearestM = d
+                nearest = p
+            }
+            val announced = p.id in s.proximityAnnouncedIds
+            if (!announced && (nearestUnannouncedM == null || d < nearestUnannouncedM)) nearestUnannouncedM = d
+            if (d <= NavigationPolicy.PROXIMITY_M) {
+                inRange++
+                if (announced) inRangeAnnounced++
+                if (!announced && hit == null) {
+                    hit = p
+                    hitM = d
+                }
+            }
         }
+        val candidates = sorted.count { it.id != excludeId && it.id !in s.visitedIds }
+        val disposition =
+            when {
+                hit != null -> "fire:${hit.displayName()}_${hitM.toInt()}m"
+                candidates == 0 -> "bail:no_candidates"
+                inRangeAnnounced > 0 -> "bail:already_announced_$inRangeAnnounced"
+                else -> "bail:out_of_range_${nearestUnannouncedM?.toInt()}m"
+            }
+        lastProximityEvaluation =
+            ProximityEvaluation(
+                candidates = candidates,
+                inRange = inRange,
+                announcedCount = s.proximityAnnouncedIds.size,
+                nearestM = nearest?.let { nearestM },
+                nearestUnannouncedM = nearestUnannouncedM,
+                gateM = NavigationPolicy.PROXIMITY_M,
+                hasTarget = excludeId != null,
+                disposition = disposition,
+            )
+        return hit
+    }
 
     private fun selectAutomaticTarget(
         sorted: List<CollectionPoint>,
