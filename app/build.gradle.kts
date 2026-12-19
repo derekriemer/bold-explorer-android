@@ -8,6 +8,27 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Release/beta builds report the git tag (or tag-commits-hash) instead of a hand-bumped constant.
+// A checkout without tags uses the commit hash.
+fun gitOutput(vararg args: String): String? =
+    runCatching {
+        providers.exec {
+            commandLine("git", *args)
+            workingDir = rootProject.projectDir
+        }.standardOutput.asText.get().trim().ifEmpty { null }
+    }.getOrNull()
+
+val gitVersionName: String? = gitOutput("describe", "--tags", "--always", "--dirty")?.removePrefix("v")
+// Keep the history check lazy so shallow checkouts can still build debug variants.
+val gitVersionCode = providers.provider {
+    when (gitOutput("rev-parse", "--is-shallow-repository")) {
+        "true" -> error("Beta and release builds require full Git history. Run git fetch --unshallow.")
+        "false" -> gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()?.takeIf { it > 0 }
+            ?: error("Cannot determine the Git commit count for the version code.")
+        else -> error("Cannot verify full Git history for the beta or release version code.")
+    }
+}
+
 android {
     namespace = "com.boldexplorer"
     compileSdk = 35
@@ -106,6 +127,11 @@ detekt {
 androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
+        // Debug builds keep the static version; builtAt identifies them well enough.
+        if (variant.buildType != "debug") {
+            gitVersionName?.let { v -> variant.outputs.forEach { it.versionName.set(v) } }
+            variant.outputs.forEach { it.versionCode.set(gitVersionCode) }
+        }
         variant.sources.java?.addStaticSourceDirectory(
             "build/generated/sqldelight/code/BoldExplorerDatabase/${variant.name}",
         )
