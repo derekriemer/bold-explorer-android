@@ -23,15 +23,15 @@ class AnnotationCueProducerTest {
         // Being told you are level with the bench means you are past it by the time you react.
         val p = producer(bench)
 
-        assertTrue(p.onFix(60.0, speedMps = 1.3, units = Units.IMPERIAL).isEmpty(), "still 40 m off")
-        val cues = p.onFix(90.0, speedMps = 1.3, units = Units.IMPERIAL)
+        assertTrue(p.onFix(60.0, speedMps = 1.3, units = Units.IMPERIAL, MatchState.Matched).isEmpty(), "still 40 m off")
+        val cues = p.onFix(90.0, speedMps = 1.3, units = Units.IMPERIAL, MatchState.Matched)
         assertEquals(1, cues.size)
         assertTrue(cues.single().startsWith("Bench ahead"), "got ${cues.single()}")
     }
 
     @Test
     fun itSaysWhichSideAndHowFar() {
-        val cues = producer(bench).onFix(92.0, speedMps = 1.3, units = Units.IMPERIAL)
+        val cues = producer(bench).onFix(92.0, speedMps = 1.3, units = Units.IMPERIAL, MatchState.Matched)
         assertEquals("Bench ahead, 20 feet, on your right", cues.single())
     }
 
@@ -39,7 +39,7 @@ class AnnotationCueProducerTest {
     fun aDistantOneIsPhrasedAsAnAside() {
         // A phrasing boundary, not a silence boundary: mis-tuning changes how it sounds, never
         // whether the walker learns it is there.
-        val cues = producer(pavilion).onFix(292.0, speedMps = 1.3, units = Units.IMPERIAL)
+        val cues = producer(pavilion).onFix(292.0, speedMps = 1.3, units = Units.IMPERIAL, MatchState.Matched)
         assertTrue(cues.single().startsWith("Off to your left, 262 feet: Pavilion"), "got ${cues.single()}")
     }
 
@@ -47,18 +47,18 @@ class AnnotationCueProducerTest {
     fun itAnnouncesEachAnnotationOnce() {
         // Without this, GPS jitter around the lead boundary re-announces the same mark every fix.
         val p = producer(bench)
-        p.onFix(90.0, 1.3, Units.IMPERIAL)
+        p.onFix(90.0, 1.3, Units.IMPERIAL, MatchState.Matched)
 
-        assertTrue(p.onFix(91.0, 1.3, Units.IMPERIAL).isEmpty())
-        assertTrue(p.onFix(89.0, 1.3, Units.IMPERIAL).isEmpty(), "jitter backwards must not re-fire")
+        assertTrue(p.onFix(91.0, 1.3, Units.IMPERIAL, MatchState.Matched).isEmpty())
+        assertTrue(p.onFix(89.0, 1.3, Units.IMPERIAL, MatchState.Matched).isEmpty(), "jitter backwards must not re-fire")
     }
 
     @Test
     fun theLeadGrowsWithSpeedAndIsClamped() {
         // Lead time is what the walker experiences; a runner needs more warning in metres.
-        assertTrue(producer(bench).onFix(70.0, speedMps = 4.0, units = Units.IMPERIAL).isNotEmpty(),
+        assertTrue(producer(bench).onFix(70.0, speedMps = 4.0, units = Units.IMPERIAL, MatchState.Matched).isNotEmpty(),
             "at 4 m/s, 8 s of lead is 32 m — inside the 10-40 m clamp — so 30 m out should fire")
-        assertTrue(producer(bench).onFix(70.0, speedMps = 0.0, units = Units.IMPERIAL).isEmpty(),
+        assertTrue(producer(bench).onFix(70.0, speedMps = 0.0, units = Units.IMPERIAL, MatchState.Matched).isEmpty(),
             "stationary falls back to the 10 m floor, not to silence forever")
     }
 
@@ -66,9 +66,9 @@ class AnnotationCueProducerTest {
     fun theLeadIsCappedForAFastMover() {
         // At 10 m/s, 8 s of lead would be 80 m — well past the 40 m cap — so the lead used is the
         // cap itself, and a mark 50 m out (beyond the cap) must not fire yet.
-        assertTrue(producer(bench).onFix(50.0, speedMps = 10.0, units = Units.IMPERIAL).isEmpty(),
+        assertTrue(producer(bench).onFix(50.0, speedMps = 10.0, units = Units.IMPERIAL, MatchState.Matched).isEmpty(),
             "50 m out is beyond the 40 m cap even at this speed")
-        assertTrue(producer(bench).onFix(65.0, speedMps = 10.0, units = Units.IMPERIAL).isNotEmpty(),
+        assertTrue(producer(bench).onFix(65.0, speedMps = 10.0, units = Units.IMPERIAL, MatchState.Matched).isNotEmpty(),
             "35 m out is inside the 40 m cap")
     }
 
@@ -76,8 +76,27 @@ class AnnotationCueProducerTest {
     fun aReverseFollowApproachesFromTheOtherSide() {
         val p = AnnotationCueProducer(listOf(bench), TravelDirection.Reverse)
 
-        assertTrue(p.onFix(140.0, 1.3, Units.IMPERIAL).isEmpty(), "40 m before it, walking backwards")
-        assertTrue(p.onFix(110.0, 1.3, Units.IMPERIAL).isNotEmpty())
+        assertTrue(p.onFix(140.0, 1.3, Units.IMPERIAL, MatchState.Matched).isEmpty(), "40 m before it, walking backwards")
+        assertTrue(p.onFix(110.0, 1.3, Units.IMPERIAL, MatchState.Matched).isNotEmpty())
+    }
+
+    @Test
+    fun aFrozenPositionDuringADropoutConsumesNothingAndReacquisitionStillSpeaksIt() {
+        val p = producer(bench)
+        // Frozen confirmed position sits inside the lead window; predicted progress has crossed it.
+        for (state in MatchState.entries.filter { it != MatchState.Matched }) {
+            assertTrue(p.onFix(90.0, 1.3, Units.IMPERIAL, state).isEmpty(), "$state must not consume")
+        }
+        val cues = p.onReacquired(40.0, 180.0, null, Units.IMPERIAL)
+        assertEquals(1, cues.size)
+        assertTrue(cues.single().startsWith("You passed Bench"), "got ${cues.single()}")
+    }
+
+    @Test
+    fun aMarkIsStillAnnouncedNormallyOnceMatchedAgain() {
+        val p = producer(bench)
+        assertTrue(p.onFix(90.0, 1.3, Units.IMPERIAL, MatchState.Lost).isEmpty())
+        assertEquals(1, p.onFix(90.0, 1.3, Units.IMPERIAL, MatchState.Matched).size)
     }
 
     @Test
@@ -122,7 +141,7 @@ class AnnotationCueProducerTest {
     @Test
     fun aMarkAnnouncedNormallyIsNotAnnouncedAgainOnReacquisition() {
         val p = producer(bench)
-        p.onFix(90.0, 1.3, Units.IMPERIAL)
+        p.onFix(90.0, 1.3, Units.IMPERIAL, MatchState.Matched)
 
         assertTrue(p.onReacquired(40.0, 180.0, null, Units.IMPERIAL).isEmpty())
     }
@@ -151,7 +170,7 @@ class AnnotationCueProducerTest {
         assertEquals(2, annotations.size, "the stick is walked outward and back")
         val cues = AnnotationCueProducer(annotations, TravelDirection.Forward)
         val spoken = annotations.sortedBy { it.alongTrackM }.flatMap { landmark ->
-            cues.onFix(landmark.alongTrackM - 5.0, speedMps = 1.3, units = Units.IMPERIAL)
+            cues.onFix(landmark.alongTrackM - 5.0, speedMps = 1.3, units = Units.IMPERIAL, MatchState.Matched)
         }
 
         assertEquals(2, spoken.size)
@@ -173,8 +192,8 @@ class AnnotationCueProducerTest {
         assertEquals(listOf("Old gate"), landmarks.map { it.name })
         val forward = AnnotationCueProducer(landmarks, TravelDirection.Forward)
         val reverse = AnnotationCueProducer(landmarks, TravelDirection.Reverse)
-        assertEquals(1, forward.onFix(95.0, 1.3, Units.IMPERIAL).size)
-        assertEquals(1, reverse.onFix(105.0, 1.3, Units.IMPERIAL).size)
+        assertEquals(1, forward.onFix(95.0, 1.3, Units.IMPERIAL, MatchState.Matched).size)
+        assertEquals(1, reverse.onFix(105.0, 1.3, Units.IMPERIAL, MatchState.Matched).size)
     }
 
     @Test
